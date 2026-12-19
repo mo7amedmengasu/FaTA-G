@@ -1,0 +1,32 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "mingw64",
+            "displayName": "MSYS2 MinGW-w64 GCC",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/mingw64",
+            "environment": {
+                "PATH": "C:/msys64/mingw64/bin;$penv{PATH}"
+            },
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "C:/msys64/mingw64/bin/g++.exe"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "mingw64",
+            "configurePreset": "mingw64"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "mingw64",
+            "configurePreset": "mingw64",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}

@@ -1,0 +1,34 @@
+# Build directories
+/build/
+/cmake-build-*/
+
+# In-source CMake, Ninja, and CTest output
+/CMakeCache.txt
+/CMakeFiles/
+/cmake_install.cmake
+/compile_commands.json
+/build.ninja
+/.ninja_deps
+/.ninja_log
+/CTestTestfile.cmake
+/DartConfiguration.tcl
+/Testing/
+
+# Local CMake overrides
+/CMakeUserPresets.json
+
+# Compiler and linker output
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+*.exe
+*.pdb
+/a.out
+
+# OS metadata
+Thumbs.db
+.DS_Store
