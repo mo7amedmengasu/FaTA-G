@@ -20,6 +20,9 @@ target_link_libraries(fata-g-circuit PUBLIC fata-g-diagnostics)
 add_library(fata-g-simulator STATIC src/simulator/logic_simulator.cpp)
 target_include_directories(fata-g-simulator PUBLIC src)
 
+add_library(fata-g-fault STATIC src/fault/fault_generator.cpp)
+target_include_directories(fata-g-fault PUBLIC src)
+
 add_executable(fata-g src/main.cpp)
 target_link_libraries(fata-g PRIVATE fata-g-scanner fata-g-parser fata-g-circuit fata-g-simulator)
 
@@ -43,4 +46,11 @@ if(BUILD_TESTING)
     add_executable(test_logic_simulator src/test/test_logic_simulator.cpp)
     target_link_libraries(test_logic_simulator PRIVATE fata-g-simulator fata-g-circuit fata-g-parser)
     add_test(NAME logic_simulator COMMAND test_logic_simulator "${c17_bench}" "${c432_bench}")
+
+    add_executable(test_fault_generator src/test/test_fault_generator.cpp)
+    target_link_libraries(test_fault_generator PRIVATE
+        fata-g-fault fata-g-circuit fata-g-parser fata-g-simulator)
+    file(GLOB_RECURSE fault_benchmarks CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmarks/*.bench")
+    add_test(NAME fault_generator COMMAND test_fault_generator ${fault_benchmarks})
 endif()
