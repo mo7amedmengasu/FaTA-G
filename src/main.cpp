@@ -1,6 +1,7 @@
 #include "circuit/circuit_builder.hpp"
 #include "parser/parser.hpp"
 #include "parser/scanner.hpp"
+#include "simulator/logic_simulator.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -74,7 +75,7 @@ void printNetNames(const fatag::Circuit& circuit, const std::vector<fatag::NetId
 
 void printCircuit(const fatag::Circuit& circuit)
 {
-    std::cout << "\nPARSER OUTPUT\n"
+    std::cout << "\nCIRCUIT GRAPH\n"
               << "Primary inputs (" << circuit.primaryInputs.size() << "): ";
     printNetNames(circuit, circuit.primaryInputs);
     std::cout << "\nPrimary outputs (" << circuit.primaryOutputs.size() << "): ";
@@ -121,10 +122,11 @@ int main(int argc, char* argv[])
             return 1;
         }
 
-        const auto circuit = fatag::buildCircuit(fatag::parseNetlist(input));
-        printCircuit(circuit.graph());
+        const auto netlist = fatag::parseNetlist(input);
+        const auto circuit = fatag::CircuitBuilder::build(netlist);
+        printCircuit(circuit);
         if (argc == 3) {
-            const auto outputs = circuit.evaluate(argv[2]);
+            const auto outputs = fatag::LogicSimulator::evaluate(circuit, argv[2]);
             std::cout << "\nSIMULATION OUTPUT\n"
                       << "Input vector: " << argv[2] << '\n'
                       << "Output vector: " << outputs << '\n';

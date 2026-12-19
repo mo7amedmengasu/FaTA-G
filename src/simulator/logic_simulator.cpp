@@ -1,7 +1,6 @@
-#include "circuit.hpp"
+#include "logic_simulator.hpp"
 
 #include <stdexcept>
-#include <utility>
 
 namespace fatag {
 namespace {
@@ -85,16 +84,7 @@ char formatValue(LogicValue value)
 
 } // namespace
 
-LogicCircuit::LogicCircuit(Circuit graph) : graph_(std::move(graph))
-{
-}
-
-const Circuit& LogicCircuit::graph() const noexcept
-{
-    return graph_;
-}
-
-std::string LogicCircuit::evaluate(std::string_view inputs) const
+std::string LogicSimulator::evaluate(const Circuit& circuit, std::string_view inputs)
 {
     std::vector<LogicValue> values;
     values.reserve(inputs.size());
@@ -102,7 +92,7 @@ std::string LogicCircuit::evaluate(std::string_view inputs) const
         values.push_back(parseValue(digit));
     }
 
-    const auto outputs = evaluate(values);
+    const auto outputs = evaluate(circuit, values);
     std::string result;
     result.reserve(outputs.size());
     for (LogicValue value : outputs) {
@@ -111,31 +101,33 @@ std::string LogicCircuit::evaluate(std::string_view inputs) const
     return result;
 }
 
-std::vector<LogicValue> LogicCircuit::evaluate(const std::vector<LogicValue>& inputs) const
+std::vector<LogicValue> LogicSimulator::evaluate(const Circuit& circuit,
+                                                const std::vector<LogicValue>& inputs)
 {
-    const auto nets = evaluateNets(inputs);
+    const auto nets = evaluateNets(circuit, inputs);
     std::vector<LogicValue> outputs;
-    outputs.reserve(graph_.primaryOutputs.size());
-    for (NetId output : graph_.primaryOutputs) {
+    outputs.reserve(circuit.primaryOutputs.size());
+    for (NetId output : circuit.primaryOutputs) {
         outputs.push_back(nets[output]);
     }
     return outputs;
 }
 
-std::vector<LogicValue> LogicCircuit::evaluateNets(const std::vector<LogicValue>& inputs) const
+std::vector<LogicValue> LogicSimulator::evaluateNets(const Circuit& circuit,
+                                                    const std::vector<LogicValue>& inputs)
 {
-    if (inputs.size() != graph_.primaryInputs.size()) {
-        throw std::invalid_argument("expected " + std::to_string(graph_.primaryInputs.size()) +
+    if (inputs.size() != circuit.primaryInputs.size()) {
+        throw std::invalid_argument("expected " + std::to_string(circuit.primaryInputs.size()) +
                                     " input values, got " + std::to_string(inputs.size()));
     }
 
-    std::vector<LogicValue> nets(graph_.nets.size(), LogicValue::X);
+    std::vector<LogicValue> nets(circuit.nets.size(), LogicValue::X);
     for (std::size_t index = 0; index < inputs.size(); ++index) {
-        nets[graph_.primaryInputs[index]] = inputs[index];
+        nets[circuit.primaryInputs[index]] = inputs[index];
     }
 
-    for (GateId id : graph_.topologicalOrder) {
-        const Gate& gate = graph_.gates[id];
+    for (GateId id : circuit.topologicalOrder) {
+        const Gate& gate = circuit.gates[id];
         nets[gate.output] = evaluateGate(gate, nets);
     }
     return nets;

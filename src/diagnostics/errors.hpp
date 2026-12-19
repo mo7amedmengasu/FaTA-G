@@ -6,6 +6,11 @@
 
 namespace fatag {
 
+struct SourceLocation {
+    std::size_t line = 1;
+    std::size_t column = 1;
+};
+
 enum class ErrorCode {
     UnknownGate = 1,
     MalformedLine = 2,

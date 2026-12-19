@@ -1,4 +1,6 @@
 #include "circuit/circuit_builder.hpp"
+#include "parser/parser.hpp"
+#include "simulator/logic_simulator.hpp"
 
 #include <cstddef>
 #include <exception>
@@ -8,17 +10,18 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace {
 
-using fatag::LogicCircuit;
+using fatag::Circuit;
+using fatag::CircuitBuilder;
+using fatag::LogicSimulator;
 using fatag::LogicValue;
 
-void expectOutput(const LogicCircuit& circuit, std::string_view inputs, std::string_view expected)
+void expectOutput(const Circuit& circuit, std::string_view inputs, std::string_view expected)
 {
-    const std::string actual = circuit.evaluate(inputs);
+    const std::string actual = LogicSimulator::evaluate(circuit, inputs);
     if (actual != expected) {
         throw std::runtime_error("for inputs " + std::string(inputs) + ", expected " +
                                  std::string(expected) + ", got " + actual);
@@ -35,7 +38,7 @@ void testGateTypes()
         "and_out = AND(a,b,c)\nor_out = OR(a,b,c)\nnot_out = NOT(a)\n"
         "nand_out = NAND(a,b,c)\nnor_out = NOR(a,b,c)\nxor_out = XOR(a,b,c)\n"
         "xnor_out = XNOR(a,b,c)\nbuff_out = BUFF(b)\nbuf_out = BUF(c)\n");
-    const auto circuit = fatag::buildCircuit(fatag::parseNetlist(input));
+    const auto circuit = CircuitBuilder::build(fatag::parseNetlist(input));
     expectOutput(circuit, "000", "0011101000");
     expectOutput(circuit, "111", "1100010111");
     expectOutput(circuit, "110", "0101001101");
@@ -51,7 +54,7 @@ void testC17(const char* path)
     if (!input) {
         throw std::runtime_error("could not open c17 fixture");
     }
-    const auto circuit = fatag::buildCircuit(fatag::parseNetlist(input));
+    const auto circuit = CircuitBuilder::build(fatag::parseNetlist(input));
 
     // Use the six c17 NAND equations as an independent binary reference.
     for (unsigned pattern = 0; pattern < 32; ++pattern) {
@@ -73,16 +76,16 @@ void testC17(const char* path)
     const std::vector<LogicValue> values{
         LogicValue::One, LogicValue::Zero, LogicValue::One, LogicValue::Zero, LogicValue::Zero
     };
-    const auto nets = circuit.evaluateNets(values);
-    const auto& graph = circuit.graph();
-    if (nets.size() != graph.nets.size() || nets[graph.gates.front().output] != LogicValue::Zero ||
-        nets[graph.primaryOutputs.front()] != LogicValue::One) {
+    const auto nets = LogicSimulator::evaluateNets(circuit, values);
+    if (nets.size() != circuit.nets.size() ||
+        nets[circuit.gates.front().output] != LogicValue::Zero ||
+        nets[circuit.primaryOutputs.front()] != LogicValue::One) {
         throw std::runtime_error("incorrect net-indexed values for c17 input 10100");
     }
 
     for (std::string_view invalid : {"101", "100?0"}) {
         try {
-            circuit.evaluate(invalid);
+            LogicSimulator::evaluate(circuit, invalid);
         } catch (const std::invalid_argument&) {
             continue;
         }
@@ -90,32 +93,31 @@ void testC17(const char* path)
     }
 }
 
-void testInvalidGateOrder()
+void testC432(const char* path)
 {
-    std::istringstream input("INPUT(a)\nOUTPUT(y)\ny = NOT(b)\nb = BUF(a)\n");
-    auto parsed = fatag::parseNetlist(input);
-    std::swap(parsed.topologicalOrder.front(), parsed.topologicalOrder.back());
-    try {
-        fatag::buildCircuit(std::move(parsed));
-    } catch (const std::invalid_argument&) {
-        return;
+    std::ifstream input(path);
+    if (!input) {
+        throw std::runtime_error("could not open c432 fixture");
     }
-    throw std::runtime_error("builder accepted a gate before its driver");
+    const auto circuit = CircuitBuilder::build(fatag::parseNetlist(input));
+    expectOutput(circuit, std::string(36, '0'), "0000000");
+    expectOutput(circuit, std::string(36, '1'), "0000111");
+    expectOutput(circuit, std::string(36, 'X'), "XXXXXXX");
 }
 
 } // namespace
 
 int main(int argc, char* argv[])
 {
-    if (argc != 2) {
-        std::cerr << "Usage: test_circuit <c17.bench>\n";
+    if (argc != 3) {
+        std::cerr << "Usage: test_logic_simulator <c17.bench> <c432.bench>\n";
         return 1;
     }
 
     try {
         testGateTypes();
         testC17(argv[1]);
-        testInvalidGateOrder();
+        testC432(argv[2]);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

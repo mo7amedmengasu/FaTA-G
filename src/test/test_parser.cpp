@@ -1,24 +1,24 @@
 #include "parser/parser.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <fstream>
-#include <initializer_list>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <variant>
 
 namespace {
 
-using fatag::Circuit;
 using fatag::ErrorCode;
-using fatag::Gate;
+using fatag::GateDeclaration;
 using fatag::GateType;
-using fatag::NetId;
+using fatag::NetName;
+using fatag::PrimaryInputDeclaration;
+using fatag::PrimaryOutputDeclaration;
+using fatag::SourceLocation;
 
 void require(bool condition, const std::string& message)
 {
@@ -27,212 +27,120 @@ void require(bool condition, const std::string& message)
     }
 }
 
-Circuit parseFile(const char* path)
+void expectLocation(SourceLocation actual, SourceLocation expected)
 {
-    std::ifstream input(path, std::ios::binary);
-    require(static_cast<bool>(input), "could not open " + std::string(path));
-    return fatag::parseNetlist(input);
+    require(actual.line == expected.line && actual.column == expected.column,
+            "expected location " + std::to_string(expected.line) + ":" +
+            std::to_string(expected.column) + ", got " + std::to_string(actual.line) +
+            ":" + std::to_string(actual.column));
 }
 
-void expectNames(const Circuit& circuit, const std::vector<NetId>& ids,
-                 std::initializer_list<std::string_view> names, const std::string& label)
+void expectName(const NetName& actual, std::string_view name, SourceLocation location)
 {
-    require(ids.size() == names.size(), label + ": wrong number of nets");
-    std::size_t index = 0;
-    for (std::string_view name : names) {
-        const std::string& actual = circuit.nets.at(ids[index++]).name;
-        require(actual == name, label + ": expected net '" + std::string(name) +
-                                "', got '" + actual + "'");
-    }
+    require(actual.name == name, "expected net '" + std::string(name) + "', got '" + actual.name + "'");
+    expectLocation(actual.location, location);
 }
 
-void verifyGraph(const Circuit& circuit)
+void testDeclarations()
 {
-    require(circuit.nets.size() == circuit.primaryInputs.size() + circuit.gates.size(),
-            "net count should equal inputs plus gates");
-    require(circuit.topologicalOrder.size() == circuit.gates.size(),
-            "topological order should contain every gate");
+    std::istringstream input(
+        "  output(Z)\r\n"
+        " Z = xNoR(a, A, a)\r\n"
+        "\tINPUT(a)\r\n"
+        "INPUT(A)\r\n"
+        "b = buf(Z)\r\n"
+        "OuTpUt(b)");
+    const auto parsed = fatag::parseNetlist(input);
+    const auto& declarations = parsed.declarations;
+    require(declarations.size() == 6, "expected six declarations in source order");
 
-    for (NetId input : circuit.primaryInputs) {
-        const auto& net = circuit.nets.at(input);
-        require(!net.driver && net.level == 0, "primary input should have level zero");
-    }
-    for (NetId output : circuit.primaryOutputs) {
-        require(circuit.nets.at(output).isPrimaryOutput, "primary output should have a PO tap");
-    }
+    const auto& output = std::get<PrimaryOutputDeclaration>(declarations[0]);
+    expectLocation(output.location, {1, 3});
+    expectName(output.net, "Z", {1, 10});
 
-    std::vector<bool> seen(circuit.gates.size());
-    std::size_t inputPins = 0;
-    std::size_t depth = 0;
-    for (fatag::GateId id : circuit.topologicalOrder) {
-        const Gate& gate = circuit.gates.at(id);
-        const auto& output = circuit.nets.at(gate.output);
-        require(!seen[id], "topological order contains a duplicate gate");
-        require(output.driver == id, "output net should point to its gate driver");
+    const auto& xnor = std::get<GateDeclaration>(declarations[1]);
+    require(xnor.type == GateType::XNOR && xnor.inputs.size() == 3, "expected a three-input XNOR");
+    expectName(xnor.output, "Z", {2, 2});
+    expectLocation(xnor.typeLocation, {2, 6});
+    expectName(xnor.inputs[0], "a", {2, 11});
+    expectName(xnor.inputs[1], "A", {2, 14});
+    expectName(xnor.inputs[2], "a", {2, 17});
 
-        std::size_t level = 0;
-        for (NetId input : gate.inputs) {
-            const auto& net = circuit.nets.at(input);
-            require(!net.driver || seen.at(*net.driver), "gate appears before its driver");
-            level = std::max(level, net.level + 1);
-        }
-        require(output.level == level, "incorrect level for " + output.name);
-        depth = std::max(depth, level);
-        inputPins += gate.inputs.size();
-        seen[id] = true;
-    }
-    require(circuit.depth == depth, "incorrect circuit depth");
+    const auto& lower = std::get<PrimaryInputDeclaration>(declarations[2]);
+    expectLocation(lower.location, {3, 2});
+    expectName(lower.net, "a", {3, 8});
+    expectName(std::get<PrimaryInputDeclaration>(declarations[3]).net, "A", {4, 7});
 
-    std::size_t fanoutPins = 0;
-    for (NetId id = 0; id < circuit.nets.size(); ++id) {
-        for (const auto& sink : circuit.nets[id].fanout) {
-            require(circuit.gates.at(sink.gate).inputs.at(sink.pin) == id,
-                    "fanout should point to the input pin of the same net");
-            ++fanoutPins;
-        }
-    }
-    require(inputPins == fanoutPins, "each gate input pin must have a fanout connection");
-}
-
-void expectGate(const Circuit& circuit, const Gate& gate, std::string_view output, GateType type,
-                std::initializer_list<std::string_view> inputs)
-{
-    require(circuit.nets.at(gate.output).name == output, "unexpected gate output");
-    require(gate.type == type, "wrong gate type for " + std::string(output));
-    expectNames(circuit, gate.inputs, inputs, "inputs of gate " + std::string(output));
+    const auto& buffer = std::get<GateDeclaration>(declarations[4]);
+    require(buffer.type == GateType::BUFF && buffer.inputs.size() == 1, "expected BUF alias");
+    expectName(buffer.output, "b", {5, 1});
+    expectName(buffer.inputs[0], "Z", {5, 9});
+    expectName(std::get<PrimaryOutputDeclaration>(declarations[5]).net, "b", {6, 8});
+    expectLocation(parsed.endOfFile, {6, 10});
 }
 
 void testC17(const char* path)
 {
-    const Circuit circuit = parseFile(path);
-    expectNames(circuit, circuit.primaryInputs, {"1", "2", "3", "6", "7"}, "c17 inputs");
-    expectNames(circuit, circuit.primaryOutputs, {"22", "23"}, "c17 outputs");
-    require(circuit.nets.size() == 11 && circuit.gates.size() == 6 && circuit.depth == 3,
-            "c17 should have 11 nets, 6 gates and depth 3");
-
-    expectGate(circuit, circuit.gates[0], "10", GateType::NAND, {"1", "3"});
-    expectGate(circuit, circuit.gates[1], "11", GateType::NAND, {"3", "6"});
-    expectGate(circuit, circuit.gates[2], "16", GateType::NAND, {"2", "11"});
-    expectGate(circuit, circuit.gates[3], "19", GateType::NAND, {"11", "7"});
-    expectGate(circuit, circuit.gates[4], "22", GateType::NAND, {"10", "16"});
-    expectGate(circuit, circuit.gates[5], "23", GateType::NAND, {"16", "19"});
-    verifyGraph(circuit);
+    std::ifstream input(path, std::ios::binary);
+    require(static_cast<bool>(input), "could not open c17 fixture");
+    const auto parsed = fatag::parseNetlist(input);
+    require(parsed.declarations.size() == 13, "wrong number of c17 declarations");
+    expectName(std::get<PrimaryInputDeclaration>(parsed.declarations[0]).net, "1", {7, 7});
+    expectName(std::get<PrimaryOutputDeclaration>(parsed.declarations[5]).net, "22", {13, 8});
+    const auto& gate = std::get<GateDeclaration>(parsed.declarations[7]);
+    require(gate.type == GateType::NAND && gate.inputs.size() == 2, "expected c17's first NAND");
+    expectName(gate.output, "10", {16, 1});
+    expectName(gate.inputs[0], "1", {16, 11});
+    expectName(gate.inputs[1], "3", {16, 14});
 }
 
-void testC432(const char* path)
-{
-    const Circuit circuit = parseFile(path);
-    require(circuit.primaryInputs.size() == 36 && circuit.gates.size() == 160 &&
-            circuit.nets.size() == 196, "c432 should have 36 inputs, 160 gates and 196 nets");
-    expectNames(circuit, circuit.primaryOutputs, {"223", "329", "370", "421", "430", "431", "432"},
-                "c432 outputs");
-    expectGate(circuit, circuit.gates.front(), "118", GateType::NOT, {"1"});
-    expectGate(circuit, circuit.gates.back(), "432", GateType::NAND, {"381", "422", "425", "429"});
-    verifyGraph(circuit);
-}
-
-void testForwardReferences()
+void testDeferredSemantics()
 {
     std::istringstream input(
-        "# Forward references and a repeated input pin\r\n"
-        "OUTPUT(Last)\r\n"
-        "OUTPUT(Feed)\r\n"
-        "OUTPUT(a)\r\n"
-        "Last = xNoR(Feed, Feed, A)\r\n"
-        "Feed = buF(a)\r\n"
-        "OUTPUT = BUFF(A) # A keyword can also spell a net name\r\n"
-        "INPUT(a)\r\n"
-        "input(A)\r\n"
-        "output(OUTPUT)");
-    const Circuit circuit = fatag::parseNetlist(input);
-    expectNames(circuit, circuit.primaryInputs, {"a", "A"}, "case-sensitive inputs");
-    expectNames(circuit, circuit.primaryOutputs, {"Last", "Feed", "a", "OUTPUT"}, "forward outputs");
-    require(circuit.gates.size() == 3 && circuit.depth == 2, "forward circuit should have depth 2");
-    expectGate(circuit, circuit.gates[0], "Last", GateType::XNOR, {"Feed", "Feed", "A"});
-    expectGate(circuit, circuit.gates[1], "Feed", GateType::BUFF, {"a"});
-    expectGate(circuit, circuit.gates[2], "OUTPUT", GateType::BUFF, {"A"});
+        "INPUT(a)\nINPUT(a)\nOUTPUT(y)\nOUTPUT(y)\ny = NOT(y)\nz = NOT(missing)\n");
+    const auto parsed = fatag::parseNetlist(input);
+    require(parsed.declarations.size() == 6, "parser should retain all syntactically valid declarations");
 
-    const auto& feed = circuit.nets.at(circuit.gates[1].output);
-    require(feed.fanout.size() == 2 && feed.fanoutCount() == 3,
-            "Feed should drive two input pins and its primary output");
-    require(feed.fanout[0].gate == 0 && feed.fanout[0].pin == 0 &&
-            feed.fanout[1].gate == 0 && feed.fanout[1].pin == 1,
-            "repeated gate inputs should retain their separate pin indices");
-    verifyGraph(circuit);
-}
-
-void testDeepNetlist()
-{
-    constexpr std::size_t gateCount = 2048;
-    std::stringstream input;
-    input << "INPUT(start)\nOUTPUT(n0)\n";
-    for (std::size_t gate = 0; gate + 1 < gateCount; ++gate) {
-        input << 'n' << gate << " = BUF(n" << gate + 1 << ")\n";
-    }
-    input << 'n' << gateCount - 1 << " = BUF(start)\n";
-
-    const Circuit circuit = fatag::parseNetlist(input);
-    require(circuit.depth == gateCount, "deep circuit should levelize through all gates");
-    verifyGraph(circuit);
+    std::istringstream empty;
+    const auto emptyNetlist = fatag::parseNetlist(empty);
+    require(emptyNetlist.declarations.empty(), "expected an empty declaration list");
+    expectLocation(emptyNetlist.endOfFile, {1, 1});
 }
 
 struct ErrorCase {
-    const char* label;
     const char* text;
     ErrorCode code;
-    std::size_t line;
-    std::size_t column;
+    SourceLocation location;
 };
-
-void expectError(const ErrorCase& expected)
-{
-    std::istringstream input(expected.text);
-    try {
-        fatag::parseNetlist(input);
-    } catch (const fatag::ParseError& error) {
-        require(error.code == expected.code && error.line == expected.line &&
-                error.column == expected.column, std::string(expected.label) + ": " + error.what());
-        return;
-    }
-    throw std::runtime_error(std::string(expected.label) + ": expected a parser diagnostic");
-}
 
 void testDiagnostics()
 {
     constexpr ErrorCase cases[] = {
-        {"unknown gate", "INPUT(a)\nOUTPUT(y)\ny = BAD(a)", ErrorCode::UnknownGate, 3, 5},
-        {"missing parenthesis", "INPUT(a)\nOUTPUT(y)\ny = NOT(a", ErrorCode::MalformedLine, 3, 10},
-        {"empty argument", "INPUT(a)\nOUTPUT(y)\ny = AND(,a)", ErrorCode::MalformedLine, 3, 9},
-        {"trailing comma", "INPUT(a)\nOUTPUT(y)\ny = AND(a,)", ErrorCode::MalformedLine, 3, 11},
-        {"invalid character", "INPUT(a)\nOUTPUT(y)\ny = NOT(@)", ErrorCode::MalformedLine, 3, 9},
-        {"two statements", "INPUT(a) OUTPUT(a)", ErrorCode::MalformedLine, 1, 10},
-        {"missing equals", "INPUT(a)\nOUTPUT(y)\ny NOT(a)", ErrorCode::MalformedLine, 3, 3},
-        {"zero inputs", "INPUT(a)\nOUTPUT(y)\ny = AND()", ErrorCode::WrongInputCount, 3, 5},
-        {"one XOR input", "INPUT(a)\nOUTPUT(y)\ny = XOR(a)", ErrorCode::WrongInputCount, 3, 5},
-        {"two NOT inputs", "INPUT(a)\nOUTPUT(y)\ny = NOT(a,a)", ErrorCode::WrongInputCount, 3, 5},
-        {"two gate drivers", "INPUT(a)\nOUTPUT(y)\ny = NOT(a)\ny = NOT(a)",
-         ErrorCode::DuplicateDriver, 4, 1},
-        {"input before gate driver", "INPUT(a)\nOUTPUT(a)\na = NOT(a)",
-         ErrorCode::DuplicateDriver, 3, 1},
-        {"gate before input driver", "a = NOT(b)\nINPUT(b)\nOUTPUT(a)\nINPUT(a)",
-         ErrorCode::DuplicateDriver, 4, 7},
-        {"case-sensitive undriven input", "INPUT(a)\nOUTPUT(y)\ny = NAND(a, A)",
-         ErrorCode::UndrivenNet, 3, 13},
-        {"missing output net", "INPUT(a)\nOUTPUT(y)", ErrorCode::MissingOutputNet, 2, 8},
-        {"self loop", "INPUT(a)\nOUTPUT(y)\ny = AND(a, y)", ErrorCode::CombinationalLoop, 3, 1},
-        {"cycle behind output", "INPUT(a)\nOUTPUT(y)\ny = NOT(b)\nb = NOT(c)\nc = AND(a, b)",
-         ErrorCode::CombinationalLoop, 4, 1},
-        {"duplicate INPUT", "INPUT(a)\nOUTPUT(a)\nINPUT(a)", ErrorCode::DuplicateDeclaration, 3, 7},
-        {"duplicate OUTPUT", "INPUT(a)\nOUTPUT(a)\nOUTPUT(a)", ErrorCode::DuplicateDeclaration, 3, 8},
-        {"no INPUT", "OUTPUT(y)\ny = NOT(a)\n", ErrorCode::MissingDeclaration, 3, 1},
-        {"no OUTPUT", "INPUT(a)", ErrorCode::MissingDeclaration, 1, 9},
-        {"empty file", "", ErrorCode::MissingDeclaration, 1, 1},
-        {"DFF gate", "INPUT(a)\nOUTPUT(y)\ny = dFf(a)", ErrorCode::UnsupportedConstruct, 3, 5},
-        {"standalone DFF", "INPUT(a)\nOUTPUT(a)\nDFF(a)", ErrorCode::UnsupportedConstruct, 3, 1}
+        {"y = BAD(a)", ErrorCode::UnknownGate, {1, 5}},
+        {"y = NOT(a", ErrorCode::MalformedLine, {1, 10}},
+        {"y = AND(,a)", ErrorCode::MalformedLine, {1, 9}},
+        {"y = AND(a,)", ErrorCode::MalformedLine, {1, 11}},
+        {"INPUT(a) OUTPUT(a)", ErrorCode::MalformedLine, {1, 10}},
+        {"y NOT(a)", ErrorCode::MalformedLine, {1, 3}},
+        {"y = NOT(@)", ErrorCode::MalformedLine, {1, 9}},
+        {"INPUT(a)\nINPUT(a)\ny = NAND(a,)", ErrorCode::MalformedLine, {3, 12}},
+        {"y = AND()", ErrorCode::WrongInputCount, {1, 5}},
+        {"y = XOR(a)", ErrorCode::WrongInputCount, {1, 5}},
+        {"y = NOT(a,a)", ErrorCode::WrongInputCount, {1, 5}},
+        {"y = dFf(a)", ErrorCode::UnsupportedConstruct, {1, 5}},
+        {"DFF(a)", ErrorCode::UnsupportedConstruct, {1, 1}}
     };
 
-    for (const ErrorCase& error : cases) {
-        expectError(error);
+    for (const auto& expected : cases) {
+        std::istringstream input(expected.text);
+        try {
+            fatag::parseNetlist(input);
+        } catch (const fatag::ParseError& error) {
+            require(error.code == expected.code, std::string(expected.text) + ": " + error.what());
+            expectLocation({error.line, error.column}, expected.location);
+            continue;
+        }
+        throw std::runtime_error("expected parser error for " + std::string(expected.text));
     }
 }
 
@@ -240,21 +148,18 @@ void testDiagnostics()
 
 int main(int argc, char* argv[])
 {
-    if (argc != 3) {
-        std::cerr << "Usage: test_parser <c17.bench> <c432.bench>\n";
+    if (argc != 2) {
+        std::cerr << "Usage: test_parser <c17.bench>\n";
         return 1;
     }
 
     try {
+        testDeclarations();
         testC17(argv[1]);
-        testC432(argv[2]);
-        testForwardReferences();
-        testDeepNetlist();
+        testDeferredSemantics();
         testDiagnostics();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
     }
-
-    std::cout << "Parser tests passed for c17, c432, forward references, depth and diagnostics.\n";
 }

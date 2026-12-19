@@ -1,11 +1,14 @@
 #pragma once
 
-#include "circuit.hpp"
+#include "domain/circuit.hpp"
+#include "parser/parsed_netlist.hpp"
 
 namespace fatag {
 
-// Builds a simulator from the graph returned by parseNetlist.
-// Pass a temporary or move the graph to transfer ownership.
-LogicCircuit buildCircuit(Circuit parsed);
+class CircuitBuilder {
+public:
+    // Resolves locally valid declarations from parseNetlist into a levelized circuit.
+    static Circuit build(const ParsedNetlist& netlist);
+};
 
 } // namespace fatag

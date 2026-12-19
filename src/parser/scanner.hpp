@@ -1,20 +1,12 @@
 #pragma once
 
-#include "errors.hpp"
+#include "diagnostics/errors.hpp"
 
 #include <cstddef>
 #include <iosfwd>
-#include <optional>
 #include <string>
-#include <string_view>
 
 namespace fatag {
-
-enum class GateType { AND, OR, NOT, NAND, NOR, XOR, XNOR, BUFF };
-
-// BENCH keywords and gate names use case-insensitive ASCII spelling.
-bool matchesKeyword(std::string_view word, std::string_view uppercaseKeyword);
-std::optional<GateType> findGateType(std::string_view word);
 
 enum class TokenType {
     INPUT,

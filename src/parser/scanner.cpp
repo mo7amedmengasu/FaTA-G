@@ -1,4 +1,5 @@
 #include "scanner.hpp"
+#include "bench_keywords.hpp"
 
 #include <istream>
 #include <utility>
@@ -19,52 +20,19 @@ bool isWordCharacter(int character)
 
 TokenType classifyWord(std::string_view word)
 {
-    if (matchesKeyword(word, "INPUT")) {
+    if (bench::matchesKeyword(word, "INPUT")) {
         return TokenType::INPUT;
     }
-    if (matchesKeyword(word, "OUTPUT")) {
+    if (bench::matchesKeyword(word, "OUTPUT")) {
         return TokenType::OUTPUT;
     }
-    if (findGateType(word)) {
+    if (bench::findGateType(word)) {
         return TokenType::GATE_TYPE;
     }
     return TokenType::IDENTIFIER;
 }
 
 } // namespace
-
-bool matchesKeyword(std::string_view word, std::string_view uppercaseKeyword)
-{
-    if (word.size() != uppercaseKeyword.size()) {
-        return false;
-    }
-
-    for (std::size_t index = 0; index < word.size(); ++index) {
-        char character = word[index];
-        if (character >= 'a' && character <= 'z') {
-            character = static_cast<char>(character - 'a' + 'A');
-        }
-        if (character != uppercaseKeyword[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-std::optional<GateType> findGateType(std::string_view word)
-{
-    constexpr std::pair<std::string_view, GateType> names[] = {
-        {"AND", GateType::AND}, {"OR", GateType::OR}, {"NOT", GateType::NOT},
-        {"NAND", GateType::NAND}, {"NOR", GateType::NOR}, {"XOR", GateType::XOR},
-        {"XNOR", GateType::XNOR}, {"BUFF", GateType::BUFF}, {"BUF", GateType::BUFF}
-    };
-    for (const auto& [name, type] : names) {
-        if (matchesKeyword(word, name)) {
-            return type;
-        }
-    }
-    return std::nullopt;
-}
 
 Scanner::Scanner(std::istream& input) : input_(input)
 {
