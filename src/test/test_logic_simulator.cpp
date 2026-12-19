@@ -3,6 +3,7 @@
 #include "simulator/logic_simulator.hpp"
 
 #include <cstddef>
+#include <algorithm>
 #include <exception>
 #include <fstream>
 #include <iostream>
@@ -105,19 +106,90 @@ void testC432(const char* path)
     expectOutput(circuit, std::string(36, 'X'), "XXXXXXX");
 }
 
+const std::string& benchmarkNamed(const std::vector<std::string>& paths, std::string_view name)
+{
+    const auto found = std::find_if(paths.begin(), paths.end(), [name](const std::string& path) {
+        const std::size_t start = path.find_last_of("/\\");
+        return std::string_view(path).substr(start == std::string::npos ? 0 : start + 1) == name;
+    });
+    if (found == paths.end()) {
+        throw std::runtime_error("missing benchmark " + std::string(name));
+    }
+    return *found;
+}
+
+void testReference(const char* oraclePath, const std::vector<std::string>& paths)
+{
+    std::ifstream oracle(oraclePath);
+    if (!oracle) {
+        throw std::runtime_error("could not open CircuitGraph oracle " + std::string(oraclePath));
+    }
+
+    for (const std::string& path : paths) {
+        std::ifstream input(path, std::ios::binary);
+        if (!input) {
+            throw std::runtime_error("could not open benchmark " + path);
+        }
+        const auto circuit = CircuitBuilder::build(fatag::parseNetlist(input));
+
+        std::string header;
+        if (!std::getline(oracle, header)) {
+            throw std::runtime_error("missing CircuitGraph results for " + path);
+        }
+        const std::size_t tab = header.find('\t');
+        if (tab == std::string::npos || header.substr(0, tab) != path) {
+            throw std::runtime_error("CircuitGraph benchmark order differs at " + path);
+        }
+        const std::size_t count = std::stoull(header.substr(tab + 1));
+        if (count == 0) {
+            throw std::runtime_error("no CircuitGraph vectors for " + path);
+        }
+
+        for (std::size_t index = 0; index < count; ++index) {
+            std::string row;
+            if (!std::getline(oracle, row)) {
+                throw std::runtime_error("missing CircuitGraph vector for " + path);
+            }
+            const std::size_t separator = row.find('\t');
+            if (separator == std::string::npos) {
+                throw std::runtime_error("malformed CircuitGraph result for " + path);
+            }
+            const std::string vector = row.substr(0, separator);
+            const std::string expected = row.substr(separator + 1);
+            if (vector.size() != circuit.primaryInputs.size() ||
+                expected.size() != circuit.primaryOutputs.size()) {
+                throw std::runtime_error("CircuitGraph result width differs for " + path);
+            }
+            const std::string actual = LogicSimulator::evaluate(circuit, vector);
+            if (actual != expected) {
+                throw std::runtime_error(path + " vector " + vector + ": CircuitGraph expected " +
+                                         expected + ", C++ simulator returned " + actual);
+            }
+        }
+        std::cout << path << ": " << count << " vectors match CircuitGraph\n";
+    }
+
+    std::string extra;
+    if (std::getline(oracle, extra)) {
+        throw std::runtime_error("unexpected extra CircuitGraph results");
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
 {
-    if (argc != 3) {
-        std::cerr << "Usage: test_logic_simulator <c17.bench> <c432.bench>\n";
+    if (argc < 4) {
+        std::cerr << "Usage: test_logic_simulator <oracle.tsv> <benchmark.bench> ...\n";
         return 1;
     }
 
     try {
+        const std::vector<std::string> benchmarks(argv + 2, argv + argc);
         testGateTypes();
-        testC17(argv[1]);
-        testC432(argv[2]);
+        testC17(benchmarkNamed(benchmarks, "c17.bench").c_str());
+        testC432(benchmarkNamed(benchmarks, "c432.bench").c_str());
+        testReference(argv[1], benchmarks);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

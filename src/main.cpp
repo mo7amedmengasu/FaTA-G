@@ -103,7 +103,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    const char* path = argc >= 2 ? argv[1] : "src/benchmarks/c17.bench";
+    const char* path = argc >= 2 ? argv[1] : "benchmarks/c17.bench";
     std::ifstream input(path, std::ios::binary);
     if (!input) {
         std::cerr << "Could not open netlist '" << path << "'\n";

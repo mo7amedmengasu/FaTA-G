@@ -5,7 +5,10 @@
             "label": "Configure FaTA-G",
             "type": "process",
             "command": "cmake",
-            "args": ["--preset", "mingw64"],
+            "args": ["--preset", "linux"],
+            "windows": {
+                "args": ["--preset", "mingw64"]
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },
@@ -15,7 +18,10 @@
             "label": "Build FaTA-G",
             "type": "process",
             "command": "cmake",
-            "args": ["--build", "--preset", "mingw64"],
+            "args": ["--build", "--preset", "linux"],
+            "windows": {
+                "args": ["--build", "--preset", "mingw64"]
+            },
             "options": {
                 "cwd": "${workspaceFolder}"
             },

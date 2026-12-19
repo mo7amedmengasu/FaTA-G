@@ -28,8 +28,28 @@ target_link_libraries(fata-g PRIVATE fata-g-scanner fata-g-parser fata-g-circuit
 
 include(CTest)
 if(BUILD_TESTING)
-    set(c17_bench "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmarks/c17.bench")
-    set(c432_bench "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmarks/c432.bench")
+    set(c17_bench "${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/c17.bench")
+    set(c432_bench "${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/c432.bench")
+    file(GLOB fault_benchmarks CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/*.bench")
+
+    set(FATAG_REFERENCE_PYTHON "" CACHE FILEPATH
+        "Python interpreter with circuitgraph and python-sat for simulator tests")
+    if(NOT FATAG_REFERENCE_PYTHON)
+        if(WIN32)
+            set(reference_venv_python
+                "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulatir/logic-sim-env/Scripts/python.exe")
+        else()
+            set(reference_venv_python
+                "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulatir/logic-sim-env/bin/python")
+        endif()
+        if(EXISTS "${reference_venv_python}")
+            set(FATAG_REFERENCE_PYTHON "${reference_venv_python}")
+        else()
+            find_package(Python3 COMPONENTS Interpreter REQUIRED)
+            set(FATAG_REFERENCE_PYTHON "${Python3_EXECUTABLE}")
+        endif()
+    endif()
 
     add_executable(test_scanner src/test/test_scanner.cpp)
     target_link_libraries(test_scanner PRIVATE fata-g-scanner)
@@ -45,12 +65,17 @@ if(BUILD_TESTING)
 
     add_executable(test_logic_simulator src/test/test_logic_simulator.cpp)
     target_link_libraries(test_logic_simulator PRIVATE fata-g-simulator fata-g-circuit fata-g-parser)
-    add_test(NAME logic_simulator COMMAND test_logic_simulator "${c17_bench}" "${c432_bench}")
+    add_test(NAME logic_simulator COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulatir/test_sim.py"
+        "$<TARGET_FILE:test_logic_simulator>" ${fault_benchmarks})
 
     add_executable(test_fault_generator src/test/test_fault_generator.cpp)
     target_link_libraries(test_fault_generator PRIVATE
         fata-g-fault fata-g-circuit fata-g-parser fata-g-simulator)
-    file(GLOB_RECURSE fault_benchmarks CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/benchmarks/*.bench")
+    # GCC 8 keeps std::filesystem in a separate library. GCC 9+ and other
+    # supported toolchains provide it through the standard C++ library.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+        target_link_libraries(test_fault_generator PRIVATE stdc++fs)
+    endif()
     add_test(NAME fault_generator COMMAND test_fault_generator ${fault_benchmarks})
 endif()

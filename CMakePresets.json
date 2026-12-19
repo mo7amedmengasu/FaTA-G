@@ -2,6 +2,15 @@
     "version": 3,
     "configurePresets": [
         {
+            "name": "linux",
+            "displayName": "Linux system C++ compiler",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build/linux",
+            "cacheVariables": {
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+            }
+        },
+        {
             "name": "mingw64",
             "displayName": "MSYS2 MinGW-w64 GCC",
             "generator": "Ninja",
@@ -10,17 +19,29 @@
                 "PATH": "C:/msys64/mingw64/bin;$penv{PATH}"
             },
             "cacheVariables": {
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_CXX_COMPILER": "C:/msys64/mingw64/bin/g++.exe"
             }
         }
     ],
     "buildPresets": [
         {
+            "name": "linux",
+            "configurePreset": "linux"
+        },
+        {
             "name": "mingw64",
             "configurePreset": "mingw64"
         }
     ],
     "testPresets": [
+        {
+            "name": "linux",
+            "configurePreset": "linux",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
         {
             "name": "mingw64",
             "configurePreset": "mingw64",
