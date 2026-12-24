@@ -11,6 +11,16 @@
             }
         },
         {
+            "name": "linux-release",
+            "displayName": "Linux optimized Release build",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build/linux-release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+            }
+        },
+        {
             "name": "mingw64",
             "displayName": "MSYS2 MinGW-w64 GCC",
             "generator": "Ninja",
@@ -30,6 +40,10 @@
             "configurePreset": "linux"
         },
         {
+            "name": "linux-release",
+            "configurePreset": "linux-release"
+        },
+        {
             "name": "mingw64",
             "configurePreset": "mingw64"
         }
@@ -38,6 +52,13 @@
         {
             "name": "linux",
             "configurePreset": "linux",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "linux-release",
+            "configurePreset": "linux-release",
             "output": {
                 "outputOnFailure": true
             }

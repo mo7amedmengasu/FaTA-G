@@ -37,5 +37,14 @@ Thumbs.db
 *.pdf
 
 # Local Python reference environment and caches
-/refrence_logic_simulatir/logic-sim-env/
-/refrence_logic_simulatir/__pycache__/
+/refrence_logic_simulator/logic-sim-env/
+/refrence_logic_simulator/__pycache__/
+
+
+/refence_logic_simulator/
+
+/Atalanta/
+
+/refrence_logic_simulator/
+
+/refrence_atpg_FAN/

@@ -20,11 +20,42 @@ target_link_libraries(fata-g-circuit PUBLIC fata-g-diagnostics)
 add_library(fata-g-simulator STATIC src/simulator/logic_simulator.cpp)
 target_include_directories(fata-g-simulator PUBLIC src)
 
+add_library(fata-g-fault-simulator STATIC
+    src/simulator/fault/fault_simulator.cpp
+    src/simulator/fault/simulation_core.cpp
+    src/simulator/fault/strategies/serial_strategy.cpp
+    src/simulator/fault/strategies/parallel_pattern_strategy.cpp
+    src/simulator/fault/strategies/parallel_fault_strategy.cpp)
+target_include_directories(fata-g-fault-simulator PUBLIC src)
+target_link_libraries(fata-g-fault-simulator PUBLIC fata-g-simulator)
+
 add_library(fata-g-fault STATIC src/fault/fault_generator.cpp)
 target_include_directories(fata-g-fault PUBLIC src)
 
+add_library(fata-g-fault-collapser STATIC src/fault/fault_collapser.cpp)
+target_include_directories(fata-g-fault-collapser PUBLIC src)
+
+add_library(fata-g-atpg STATIC
+    src/atpg/atpg_engine.cpp
+    src/atpg/implication.cpp
+    src/atpg/pattern_compactor.cpp
+    src/atpg/strategies/search.cpp
+    src/atpg/strategies/podem_strategy.cpp
+    src/atpg/strategies/fan_strategy.cpp
+    src/atpg/strategies/d_algorithm_strategy.cpp)
+target_include_directories(fata-g-atpg PUBLIC src)
+target_link_libraries(fata-g-atpg PUBLIC fata-g-fault-simulator)
+
+add_library(fata-g-report STATIC
+    src/report/coverage_analyzer.cpp
+    src/report/text_reporter.cpp
+    src/report/json_reporter.cpp)
+target_include_directories(fata-g-report PUBLIC src)
+target_link_libraries(fata-g-report PUBLIC fata-g-atpg)
+
 add_executable(fata-g src/main.cpp)
-target_link_libraries(fata-g PRIVATE fata-g-scanner fata-g-parser fata-g-circuit fata-g-simulator)
+target_link_libraries(fata-g PRIVATE fata-g-scanner fata-g-parser fata-g-circuit
+    fata-g-simulator fata-g-atpg fata-g-report fata-g-fault-collapser fata-g-fault)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -38,10 +69,10 @@ if(BUILD_TESTING)
     if(NOT FATAG_REFERENCE_PYTHON)
         if(WIN32)
             set(reference_venv_python
-                "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulatir/logic-sim-env/Scripts/python.exe")
+                "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulator/logic-sim-env/Scripts/python.exe")
         else()
             set(reference_venv_python
-                "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulatir/logic-sim-env/bin/python")
+                "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulator/logic-sim-env/bin/python")
         endif()
         if(EXISTS "${reference_venv_python}")
             set(FATAG_REFERENCE_PYTHON "${reference_venv_python}")
@@ -66,7 +97,7 @@ if(BUILD_TESTING)
     add_executable(test_logic_simulator src/test/test_logic_simulator.cpp)
     target_link_libraries(test_logic_simulator PRIVATE fata-g-simulator fata-g-circuit fata-g-parser)
     add_test(NAME logic_simulator COMMAND "${FATAG_REFERENCE_PYTHON}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulatir/test_sim.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/refrence_logic_simulator/test_sim.py"
         "$<TARGET_FILE:test_logic_simulator>" ${fault_benchmarks})
 
     add_executable(test_fault_generator src/test/test_fault_generator.cpp)
@@ -78,4 +109,39 @@ if(BUILD_TESTING)
         target_link_libraries(test_fault_generator PRIVATE stdc++fs)
     endif()
     add_test(NAME fault_generator COMMAND test_fault_generator ${fault_benchmarks})
+
+    add_executable(test_fault_collapser src/test/test_fault_collapser.cpp)
+    target_link_libraries(test_fault_collapser PRIVATE
+        fata-g-fault-collapser fata-g-fault fata-g-circuit fata-g-parser)
+    add_test(NAME fault_collapser COMMAND test_fault_collapser ${fault_benchmarks})
+
+    find_program(FATAG_ATALANTA_EXECUTABLE NAMES atalanta)
+    if(FATAG_ATALANTA_EXECUTABLE)
+        add_test(NAME fault_collapser_atalanta COMMAND "${FATAG_REFERENCE_PYTHON}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compare_atalanta.py"
+            "${FATAG_ATALANTA_EXECUTABLE}"
+            "$<TARGET_FILE:test_fault_collapser>" ${fault_benchmarks})
+    endif()
+
+    add_executable(test_fault_simulator src/test/test_fault_simulator.cpp)
+    target_link_libraries(test_fault_simulator PRIVATE fata-g-fault-simulator
+        fata-g-fault fata-g-circuit fata-g-parser)
+    add_test(NAME fault_simulator COMMAND test_fault_simulator ${fault_benchmarks})
+
+    add_executable(test_atpg src/test/test_atpg.cpp)
+    target_link_libraries(test_atpg PRIVATE fata-g-atpg fata-g-fault fata-g-circuit fata-g-parser)
+    add_test(NAME atpg COMMAND test_atpg "${c17_bench}")
+    add_test(NAME atpg_reporting COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_atpg_reporting.py"
+        "$<TARGET_FILE:fata-g>" "${c17_bench}")
+    add_test(NAME d_atpg_c432 COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_d_atpg_c432.py"
+        "$<TARGET_FILE:fata-g>" "${c432_bench}")
+    add_test(NAME fan_atpg_c432 COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_fan_atpg_c432.py"
+        "$<TARGET_FILE:fata-g>" "${c432_bench}")
 endif()
+
+add_executable(fault_simulation_benchmark src/benchmarks/fault_simulation_benchmark.cpp)
+target_link_libraries(fault_simulation_benchmark PRIVATE fata-g-fault-simulator
+    fata-g-fault-collapser fata-g-fault fata-g-circuit fata-g-parser)

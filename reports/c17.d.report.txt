@@ -1,0 +1,76 @@
+=====================================================
+  FaTA-G Fault Analysis Report
+  Netlist : benchmarks/c17.bench
+  Date    : 2026-12-24 08:56
+=====================================================
+
+1. CIRCUIT STATISTICS
+  Primary inputs : 5
+  Primary outputs : 2
+  Gates : 6
+  Gate types : AND:0 OR:0 NOT:0 NAND:6 NOR:0 XOR:0 XNOR:0 BUFF:0
+  Nets : 11
+  Lines : 17
+  Levels (max depth) : 3
+
+2. FAULT LIST
+  Uncollapsed faults : 34
+  Uncollapsed SA0 : 17
+  Uncollapsed SA1 : 17
+  Collapsing method : equivalence
+  Collapsed faults : 22
+  Collapsed SA0 : 11
+  Collapsed SA1 : 11
+  Evaluated list : collapsed
+
+3. TEST PATTERN GENERATION
+  Algorithm : D-algorithm
+  Seed : 1
+  Backtrack limit : 1000
+  Time limit (s) : 60
+  Patterns (before compaction) : 7
+  Patterns (after compaction) : 4
+  Faults detected : 22
+  Undetectable : 0
+  Aborted : 0
+  CPU time (s) : 0.00
+
+4. FAULT COVERAGE ANALYSIS
+  Fault coverage (FC) : 100.00%
+  Test coverage (TC) : 100.00%
+  ATPG effectiveness (AE) : 100.00%
+  SA0 fault coverage : 100.00%
+  SA1 fault coverage : 100.00%
+  Coverage by driver type : INPUT:100.00% NAND:100.00%
+  Coverage by level : L0:100.00% L1:100.00% L2:100.00% L3:100.00%
+
+5. DETECTION TABLE (first detecting vector; optional)
+  Fault id | Line | Type | Detecting vector(s)
+  F001 | 1 | SA0 | v002
+  F002 | 1 | SA1 | v001
+  F003 | 2 | SA0 | v004
+  F004 | 2 | SA1 | v001
+  F005 | 3 | SA0 | v002
+  F006 | 3 | SA1 | v003
+  F007 | 3->10[1] | SA1 | v003
+  F008 | 3->11[0] | SA0 | v002
+  F009 | 3->11[0] | SA1 | v004
+  F010 | 6 | SA1 | v001
+  F011 | 7 | SA1 | v003
+  F012 | 10 | SA0 | v001
+  F013 | 11 | SA0 | v001
+  F014 | 11->16[1] | SA1 | v002
+  F015 | 11->19[0] | SA0 | v001
+  F016 | 11->19[0] | SA1 | v002
+  F017 | 16 | SA0 | v001
+  F018 | 16->22[1] | SA1 | v004
+  F019 | 16->23[0] | SA0 | v002
+  F020 | 16->23[0] | SA1 | v004
+  F021 | 22 | SA0 | v002
+  F022 | 23 | SA0 | v001
+
+APPENDIX A: TEST VECTORS
+  v001 00101
+  v002 11111
+  v003 10010
+  v004 11010

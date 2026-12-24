@@ -1,0 +1,31 @@
+{
+  "circuit": {"netlist": "benchmarks/c17.bench", "date": "2026-12-24 08:36", "primary_inputs": 5, "primary_outputs": 2, "gates": 6, "nets": 11, "lines": 17, "levels_max_depth": 3, "gate_types": {"AND": 0, "OR": 0, "NOT": 0, "NAND": 6, "NOR": 0, "XOR": 0, "XNOR": 0, "BUFF": 0}},
+  "faults": {"uncollapsed": 34, "uncollapsed_sa0": 17, "uncollapsed_sa1": 17, "collapsed": 22, "collapsed_sa0": 11, "collapsed_sa1": 11, "collapsing_method": "equivalence", "evaluated_list": "collapsed"},
+  "atpg": {"algorithm": "PODEM", "seed": 1, "backtrack_limit": 1000, "time_limit_seconds": 60, "patterns_before_compaction": 7, "patterns_after_compaction": 4, "detected": 22, "undetectable": 0, "aborted": 0, "cpu_seconds": 0.00085, "decisions": 20, "backtracks": 0},
+  "coverage": {"fc": 100.00, "tc": 100.00, "ae": 100.00, "sa0": 100.00, "sa1": 100.00, "by_driver_type": {"INPUT": {"detected": 8, "total": 8, "percent": 100.00}, "NAND": {"detected": 14, "total": 14, "percent": 100.00}}, "by_level": {"L0": {"detected": 11, "total": 11, "percent": 100.00}, "L1": {"detected": 5, "total": 5, "percent": 100.00}, "L2": {"detected": 4, "total": 4, "percent": 100.00}, "L3": {"detected": 2, "total": 2, "percent": 100.00}}},
+  "detection_table": [
+    {"fault_id": "F001", "line": "1", "type": "SA0", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F002", "line": "1", "type": "SA1", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F003", "line": "2", "type": "SA0", "status": "Detected", "detecting_vectors": ["v004"]},
+    {"fault_id": "F004", "line": "2", "type": "SA1", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F005", "line": "3", "type": "SA0", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F006", "line": "3", "type": "SA1", "status": "Detected", "detecting_vectors": ["v003"]},
+    {"fault_id": "F007", "line": "3->10[1]", "type": "SA1", "status": "Detected", "detecting_vectors": ["v003"]},
+    {"fault_id": "F008", "line": "3->11[0]", "type": "SA0", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F009", "line": "3->11[0]", "type": "SA1", "status": "Detected", "detecting_vectors": ["v004"]},
+    {"fault_id": "F010", "line": "6", "type": "SA1", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F011", "line": "7", "type": "SA1", "status": "Detected", "detecting_vectors": ["v003"]},
+    {"fault_id": "F012", "line": "10", "type": "SA0", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F013", "line": "11", "type": "SA0", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F014", "line": "11->16[1]", "type": "SA1", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F015", "line": "11->19[0]", "type": "SA0", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F016", "line": "11->19[0]", "type": "SA1", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F017", "line": "16", "type": "SA0", "status": "Detected", "detecting_vectors": ["v001"]},
+    {"fault_id": "F018", "line": "16->22[1]", "type": "SA1", "status": "Detected", "detecting_vectors": ["v004"]},
+    {"fault_id": "F019", "line": "16->23[0]", "type": "SA0", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F020", "line": "16->23[0]", "type": "SA1", "status": "Detected", "detecting_vectors": ["v004"]},
+    {"fault_id": "F021", "line": "22", "type": "SA0", "status": "Detected", "detecting_vectors": ["v002"]},
+    {"fault_id": "F022", "line": "23", "type": "SA0", "status": "Detected", "detecting_vectors": ["v001"]}
+  ],
+  "vectors": [{"id": "v001", "bits": "00101"}, {"id": "v002", "bits": "11111"}, {"id": "v003", "bits": "10010"}, {"id": "v004", "bits": "11010"}]
+}

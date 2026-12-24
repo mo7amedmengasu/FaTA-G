@@ -1,0 +1,475 @@
+{
+  "configuration": {
+    "fatag": "/home/mohamed/FaTA-G/FaTA-G/build/linux-release/fata-g",
+    "atalanta": "/home/mohamed/FaTA-G/tools/Atalanta/atalanta",
+    "benchmarks": "/home/mohamed/FaTA-G/FaTA-G/benchmarks",
+    "time_limit_seconds": 60,
+    "atalanta_timeout_seconds": 1800,
+    "backtrack_limit": 1000,
+    "seed": 1
+  },
+  "benchmarks": {
+    "c1355": {
+      "atalanta": {
+        "collapsed": 1574,
+        "detected": 1566,
+        "redundant": 8,
+        "aborted": 0,
+        "fc": 99.492,
+        "fe": 100.0,
+        "cpu_seconds": 0.017,
+        "process_cpu_seconds": 0.010579999999999999
+      },
+      "d": {
+        "collapsed": 1574,
+        "detected": 1148,
+        "redundant": 0,
+        "aborted": 426,
+        "fc": 72.93519695044472,
+        "fe": 72.93519695044472,
+        "cpu_seconds": 28.4891,
+        "process_cpu_seconds": 29.073843999999998
+      },
+      "podem": {
+        "collapsed": 1574,
+        "detected": 1552,
+        "redundant": 0,
+        "aborted": 22,
+        "fc": 98.60228716645489,
+        "fe": 98.60228716645489,
+        "cpu_seconds": 0.972328,
+        "process_cpu_seconds": 0.9822130000000016
+      },
+      "fan": {
+        "collapsed": 1574,
+        "detected": 1497,
+        "redundant": 0,
+        "aborted": 77,
+        "fc": 95.10800508259213,
+        "fe": 95.10800508259213,
+        "cpu_seconds": 0.173212,
+        "process_cpu_seconds": 0.18321399999999954
+      }
+    },
+    "c17": {
+      "atalanta": {
+        "collapsed": 22,
+        "detected": 22,
+        "redundant": 0,
+        "aborted": 0,
+        "fc": 100.0,
+        "fe": 100.0,
+        "cpu_seconds": 0.0,
+        "process_cpu_seconds": 0.00237600000000171
+      },
+      "d": {
+        "collapsed": 22,
+        "detected": 22,
+        "redundant": 0,
+        "aborted": 0,
+        "fc": 100.0,
+        "fe": 100.0,
+        "cpu_seconds": 0.000161,
+        "process_cpu_seconds": 0.001602999999999355
+      },
+      "podem": {
+        "collapsed": 22,
+        "detected": 22,
+        "redundant": 0,
+        "aborted": 0,
+        "fc": 100.0,
+        "fe": 100.0,
+        "cpu_seconds": 6.8e-05,
+        "process_cpu_seconds": 0.001376000000000488
+      },
+      "fan": {
+        "collapsed": 22,
+        "detected": 22,
+        "redundant": 0,
+        "aborted": 0,
+        "fc": 100.0,
+        "fe": 100.0,
+        "cpu_seconds": 7.3e-05,
+        "process_cpu_seconds": 0.0012800000000012801
+      }
+    },
+    "c1908": {
+      "atalanta": {
+        "collapsed": 1879,
+        "detected": 1870,
+        "redundant": 9,
+        "aborted": 0,
+        "fc": 99.521,
+        "fe": 100.0,
+        "cpu_seconds": 0.067,
+        "process_cpu_seconds": 0.04655699999999641
+      },
+      "d": {
+        "collapsed": 1879,
+        "detected": 1759,
+        "redundant": 2,
+        "aborted": 118,
+        "fc": 93.61362426822778,
+        "fe": 93.72006386375732,
+        "cpu_seconds": 9.16994,
+        "process_cpu_seconds": 9.347990999999997
+      },
+      "podem": {
+        "collapsed": 1879,
+        "detected": 1826,
+        "redundant": 0,
+        "aborted": 53,
+        "fc": 97.17935071846728,
+        "fe": 97.17935071846728,
+        "cpu_seconds": 3.45839,
+        "process_cpu_seconds": 3.469862000000006
+      },
+      "fan": {
+        "collapsed": 1879,
+        "detected": 1798,
+        "redundant": 0,
+        "aborted": 81,
+        "fc": 95.68919638105375,
+        "fe": 95.68919638105375,
+        "cpu_seconds": 0.202878,
+        "process_cpu_seconds": 0.21424999999999983
+      }
+    },
+    "c2670": {
+      "atalanta": {
+        "collapsed": 2747,
+        "detected": 2630,
+        "redundant": 90,
+        "aborted": 27,
+        "fc": 95.741,
+        "fe": 99.01710957408082,
+        "cpu_seconds": 0.633,
+        "process_cpu_seconds": 0.38976800000000367
+      },
+      "d": {
+        "collapsed": 2747,
+        "detected": 2470,
+        "redundant": 7,
+        "aborted": 270,
+        "fc": 89.91627229705134,
+        "fe": 90.17109574080816,
+        "cpu_seconds": 34.7709,
+        "process_cpu_seconds": 35.149246
+      },
+      "podem": {
+        "collapsed": 2747,
+        "detected": 2583,
+        "redundant": 0,
+        "aborted": 164,
+        "fc": 94.02985074626865,
+        "fe": 94.02985074626865,
+        "cpu_seconds": 19.9146,
+        "process_cpu_seconds": 19.932045999999985
+      },
+      "fan": {
+        "collapsed": 2747,
+        "detected": 2544,
+        "redundant": 0,
+        "aborted": 203,
+        "fc": 92.61012013105206,
+        "fe": 92.61012013105206,
+        "cpu_seconds": 0.484644,
+        "process_cpu_seconds": 0.5018280000000033
+      }
+    },
+    "c3540": {
+      "atalanta": {
+        "collapsed": 3428,
+        "detected": 3291,
+        "redundant": 137,
+        "aborted": 0,
+        "fc": 96.004,
+        "fe": 100.0,
+        "cpu_seconds": 0.05,
+        "process_cpu_seconds": 0.035294000000007486
+      },
+      "d": {
+        "collapsed": 3428,
+        "detected": 3140,
+        "redundant": 0,
+        "aborted": 288,
+        "fc": 91.59859976662777,
+        "fe": 91.59859976662777,
+        "cpu_seconds": 50.5637,
+        "process_cpu_seconds": 51.022543
+      },
+      "podem": {
+        "collapsed": 3428,
+        "detected": 3108,
+        "redundant": 0,
+        "aborted": 320,
+        "fc": 90.66511085180863,
+        "fe": 90.66511085180863,
+        "cpu_seconds": 35.8623,
+        "process_cpu_seconds": 35.88193799999999
+      },
+      "fan": {
+        "collapsed": 3428,
+        "detected": 3067,
+        "redundant": 0,
+        "aborted": 361,
+        "fc": 89.46907817969661,
+        "fe": 89.46907817969661,
+        "cpu_seconds": 1.75953,
+        "process_cpu_seconds": 1.779812000000021
+      }
+    },
+    "c432": {
+      "atalanta": {
+        "collapsed": 524,
+        "detected": 520,
+        "redundant": 1,
+        "aborted": 3,
+        "fc": 99.237,
+        "fe": 99.42748091603053,
+        "cpu_seconds": 0.0,
+        "process_cpu_seconds": 0.009576999999978852
+      },
+      "d": {
+        "collapsed": 524,
+        "detected": 520,
+        "redundant": 0,
+        "aborted": 4,
+        "fc": 99.23664122137404,
+        "fe": 99.23664122137404,
+        "cpu_seconds": 0.118377,
+        "process_cpu_seconds": 0.13141099999998573
+      },
+      "podem": {
+        "collapsed": 524,
+        "detected": 513,
+        "redundant": 0,
+        "aborted": 11,
+        "fc": 97.90076335877863,
+        "fe": 97.90076335877863,
+        "cpu_seconds": 0.140408,
+        "process_cpu_seconds": 0.1451950000000295
+      },
+      "fan": {
+        "collapsed": 524,
+        "detected": 507,
+        "redundant": 0,
+        "aborted": 17,
+        "fc": 96.7557251908397,
+        "fe": 96.7557251908397,
+        "cpu_seconds": 0.018108,
+        "process_cpu_seconds": 0.022103000000015527
+      }
+    },
+    "c499": {
+      "atalanta": {
+        "collapsed": 758,
+        "detected": 750,
+        "redundant": 8,
+        "aborted": 0,
+        "fc": 98.945,
+        "fe": 100.0,
+        "cpu_seconds": 0.0,
+        "process_cpu_seconds": 0.005754999999965094
+      },
+      "d": {
+        "collapsed": 758,
+        "detected": 718,
+        "redundant": 0,
+        "aborted": 40,
+        "fc": 94.72295514511873,
+        "fe": 94.72295514511873,
+        "cpu_seconds": 0.814523,
+        "process_cpu_seconds": 0.8793870000000084
+      },
+      "podem": {
+        "collapsed": 758,
+        "detected": 750,
+        "redundant": 0,
+        "aborted": 8,
+        "fc": 98.94459102902374,
+        "fe": 98.94459102902374,
+        "cpu_seconds": 0.17389,
+        "process_cpu_seconds": 0.17929900000001453
+      },
+      "fan": {
+        "collapsed": 758,
+        "detected": 750,
+        "redundant": 0,
+        "aborted": 8,
+        "fc": 98.94459102902374,
+        "fe": 98.94459102902374,
+        "cpu_seconds": 0.028946,
+        "process_cpu_seconds": 0.03398299999997789
+      }
+    },
+    "c5315": {
+      "atalanta": {
+        "collapsed": 5350,
+        "detected": 5291,
+        "redundant": 59,
+        "aborted": 0,
+        "fc": 98.897,
+        "fe": 100.0,
+        "cpu_seconds": 0.083,
+        "process_cpu_seconds": 0.06050400000000877
+      },
+      "d": {
+        "collapsed": 5350,
+        "detected": 5166,
+        "redundant": 3,
+        "aborted": 181,
+        "fc": 96.5607476635514,
+        "fe": 96.61682242990655,
+        "cpu_seconds": 39.1463,
+        "process_cpu_seconds": 39.403121
+      },
+      "podem": {
+        "collapsed": 5350,
+        "detected": 5280,
+        "redundant": 0,
+        "aborted": 70,
+        "fc": 98.69158878504673,
+        "fe": 98.69158878504673,
+        "cpu_seconds": 20.6087,
+        "process_cpu_seconds": 20.63879400000002
+      },
+      "fan": {
+        "collapsed": 5350,
+        "detected": 5180,
+        "redundant": 0,
+        "aborted": 170,
+        "fc": 96.82242990654206,
+        "fe": 96.82242990654206,
+        "cpu_seconds": 0.989943,
+        "process_cpu_seconds": 1.0191389999999672
+      }
+    },
+    "c6288": {
+      "atalanta": {
+        "collapsed": 7744,
+        "detected": 7696,
+        "redundant": 34,
+        "aborted": 14,
+        "fc": 99.38,
+        "fe": 99.81921487603306,
+        "cpu_seconds": 0.533,
+        "process_cpu_seconds": 0.3265930000000026
+      },
+      "d": {
+        "collapsed": 7744,
+        "detected": 7592,
+        "redundant": 0,
+        "aborted": 152,
+        "fc": 98.03719008264463,
+        "fe": 98.03719008264463,
+        "cpu_seconds": 60.1406,
+        "process_cpu_seconds": 60.53504399999997
+      },
+      "podem": {
+        "collapsed": 7744,
+        "detected": 7680,
+        "redundant": 0,
+        "aborted": 64,
+        "fc": 99.17355371900827,
+        "fe": 99.17355371900827,
+        "cpu_seconds": 23.4537,
+        "process_cpu_seconds": 23.492507000000046
+      },
+      "fan": {
+        "collapsed": 7744,
+        "detected": 7696,
+        "redundant": 0,
+        "aborted": 48,
+        "fc": 99.3801652892562,
+        "fe": 99.3801652892562,
+        "cpu_seconds": 1.30855,
+        "process_cpu_seconds": 1.3479669999999828
+      }
+    },
+    "c7552": {
+      "atalanta": {
+        "collapsed": 7550,
+        "detected": 7411,
+        "redundant": 77,
+        "aborted": 62,
+        "fc": 98.159,
+        "fe": 99.17880794701986,
+        "cpu_seconds": 3.067,
+        "process_cpu_seconds": 1.8482940000000099
+      },
+      "d": {
+        "collapsed": 7550,
+        "detected": 6571,
+        "redundant": 0,
+        "aborted": 979,
+        "fc": 87.03311258278146,
+        "fe": 87.03311258278146,
+        "cpu_seconds": 60.9836,
+        "process_cpu_seconds": 61.22726
+      },
+      "podem": {
+        "collapsed": 7550,
+        "detected": 7390,
+        "redundant": 0,
+        "aborted": 160,
+        "fc": 97.88079470198676,
+        "fe": 97.88079470198676,
+        "cpu_seconds": 49.974,
+        "process_cpu_seconds": 50.020014
+      },
+      "fan": {
+        "collapsed": 7550,
+        "detected": 7223,
+        "redundant": 0,
+        "aborted": 327,
+        "fc": 95.66887417218543,
+        "fe": 95.66887417218543,
+        "cpu_seconds": 3.85304,
+        "process_cpu_seconds": 3.899573000000032
+      }
+    },
+    "c880": {
+      "atalanta": {
+        "collapsed": 942,
+        "detected": 942,
+        "redundant": 0,
+        "aborted": 0,
+        "fc": 100.0,
+        "fe": 100.0,
+        "cpu_seconds": 0.0,
+        "process_cpu_seconds": 0.007007999999984804
+      },
+      "d": {
+        "collapsed": 942,
+        "detected": 909,
+        "redundant": 0,
+        "aborted": 33,
+        "fc": 96.4968152866242,
+        "fe": 96.4968152866242,
+        "cpu_seconds": 1.56153,
+        "process_cpu_seconds": 1.6178350000000137
+      },
+      "podem": {
+        "collapsed": 942,
+        "detected": 940,
+        "redundant": 0,
+        "aborted": 2,
+        "fc": 99.78768577494692,
+        "fe": 99.78768577494692,
+        "cpu_seconds": 0.148775,
+        "process_cpu_seconds": 0.15547800000001644
+      },
+      "fan": {
+        "collapsed": 942,
+        "detected": 925,
+        "redundant": 0,
+        "aborted": 17,
+        "fc": 98.19532908704883,
+        "fe": 98.19532908704883,
+        "cpu_seconds": 0.028861,
+        "process_cpu_seconds": 0.03535699999991948
+      }
+    }
+  }
+}
