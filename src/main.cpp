@@ -79,7 +79,12 @@ Options parseOptions(int argc, char* argv[])
             if (value == "podem") o.config.algorithm = fatag::ATPGAlgorithm::PODEM;
             else if (value == "d") o.config.algorithm = fatag::ATPGAlgorithm::DAlgorithm;
             else if (value == "fan") o.config.algorithm = fatag::ATPGAlgorithm::FAN;
+            else if (value == "sat") o.config.algorithm = fatag::ATPGAlgorithm::SAT;
             else throw std::invalid_argument("invalid algorithm");
+        } else if (key == "--sat-fallback") {
+            if (value == "on") o.config.satFallback = true;
+            else if (value == "off") o.config.satFallback = false;
+            else throw std::invalid_argument("invalid sat-fallback mode");
         } else if (key == "--sim-algorithm") {
             if (value == "serial") o.config.simulation = fatag::SimulationMode::Serial;
             else if (value == "ppsf") o.config.simulation = fatag::SimulationMode::PPSF;
@@ -166,14 +171,19 @@ int main(int argc, char* argv[])
         } catch (...) {
             std::remove(textTemp.c_str()); std::remove(jsonTemp.c_str()); throw;
         }
+        if (result.budgetExhausted)
+            std::cerr << "WARNING: the run stopped on the time budget, not the backtrack "
+                         "limit; fault counts are not reproducible across machines\n";
         std::cout << "Reports: " << o.text << ", " << o.json << '\n';
         return 0;
     } catch (const fatag::ParseError& error) {
         std::cerr << error.what() << '\n';
         const auto code = error.code;
+        // 2 is a syntax error: the line itself could not be read as valid BENCH.
+        // 3 is a semantic error, which includes a construct that parses but the
+        // combinational tool cannot represent (E10).
         return code == fatag::ErrorCode::UnknownGate || code == fatag::ErrorCode::MalformedLine ||
-               code == fatag::ErrorCode::WrongInputCount ||
-               code == fatag::ErrorCode::UnsupportedConstruct ? 2 : 3;
+               code == fatag::ErrorCode::WrongInputCount ? 2 : 3;
     } catch (const std::exception& error) {
         std::cerr << "ERROR E00 line 0: " << error.what() << '\n'; return 1;
     }

@@ -52,11 +52,9 @@ void TextReporter::write(std::ostream& out, const ReportData& data)
            "3. TEST PATTERN GENERATION\n"
            "  Algorithm : " << (data.faultsimOnly ? "fault simulation" :
                data.config.algorithm == ATPGAlgorithm::PODEM ? "PODEM" :
-               data.config.algorithm == ATPGAlgorithm::FAN ? "FAN" : "D-algorithm") << "\n"
+               data.config.algorithm == ATPGAlgorithm::FAN ? "FAN" :
+               data.config.algorithm == ATPGAlgorithm::SAT ? "SAT" : "D-algorithm") << "\n"
            "  Seed : " << data.config.seed << "\n"
-           "  Fault order : " << (data.config.faultOrder == FaultOrder::Automatic ?
-               "auto" : data.config.faultOrder == FaultOrder::OutputFirst ?
-               "output-first" : "original") << "\n"
            "  Backtrack limit : " << data.config.backtrackLimit << "\n"
            "  Time limit (s) : " << data.config.timeLimitSeconds << "\n"
            "  Patterns (before compaction) : " << run.patternsBeforeCompaction << "\n"

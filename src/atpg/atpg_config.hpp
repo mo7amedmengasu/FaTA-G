@@ -6,7 +6,7 @@
 
 namespace fatag {
 
-enum class ATPGAlgorithm { DAlgorithm, PODEM, FAN };
+enum class ATPGAlgorithm { DAlgorithm, PODEM, FAN, SAT };
 
 struct ATPGConfig {
     std::size_t backtrackLimit = 1000;

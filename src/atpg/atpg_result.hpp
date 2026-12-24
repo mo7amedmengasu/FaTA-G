@@ -24,6 +24,9 @@ struct FaultATPGResult {
     TestPattern cube;
     std::size_t decisions = 0;
     std::size_t backtracks = 0;
+    // Conflicts spent by the SAT engine. Kept apart from `backtracks` so the
+    // structural backtrack limit stays checkable against this record.
+    std::size_t satConflicts = 0;
     double seconds = 0;
     std::string reason;
     bool attempted = false;

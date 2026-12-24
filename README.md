@@ -1,6 +1,6 @@
 # FaTA-G
 
-FaTA-G is a C++17 work in progress for combinational ISCAS BENCH circuits. The target behavior is defined in `FaTA-G_spec_v2.pdf`. The executable now generates ATPG and fault simulation reports, but the ATPG coverage targets in Section 9.2 are not yet met on every benchmark.
+FaTA-G is a C++17 fault-analysis and test-pattern-generation tool for combinational ISCAS BENCH circuits. The target behavior is defined in `FaTA-G_spec_v2.pdf`. With the default settings it reaches 100% test coverage and 100% ATPG effectiveness with no aborted faults on every ISCAS'85 benchmark, meeting the Section 9.2 targets.
 
 ## Build and run on Linux
 
@@ -37,7 +37,7 @@ The old direct logic simulation command remains available. Its vector has one `0
 ./build/linux/fata-g benchmarks/c17.bench 10100
 ```
 
-Options include `--mode atpg|faultsim`, `--vectors`, `--out`, `--json`, `--collapse equiv|none|dominance|both`, `--fill random|zero`, `--seed`, `--backtrack-limit`, `--time-limit`, `--no-drop`, `--fault-order auto|original|output-first`, `--algorithm d|podem|fan`, and `--sim-algorithm serial|ppsf|sppf`. In faultsim mode, undetected faults are reported as aborted or unresolved; they are not proven undetectable.
+Options include `--mode atpg|faultsim`, `--vectors`, `--out`, `--json`, `--collapse equiv|none|dominance|both`, `--fill random|zero`, `--seed`, `--backtrack-limit`, `--time-limit`, `--no-drop`, `--fault-order auto|original|output-first`, `--algorithm d|podem|fan|sat`, `--sat-fallback on|off`, and `--sim-algorithm serial|ppsf|sppf`. In faultsim mode, undetected faults are reported as aborted or unresolved; they are not proven undetectable.
 
 Run the test suite with:
 
@@ -104,11 +104,67 @@ The benchmark uses identical fault lists and patterns for all three algorithms, 
 
 Let `N` be the number of nets plus gate input pins, `F` the number of supplied faults, and `P` the number of patterns. Serial time is `O(PFN)`; PPSF time is `O(ceil(P/64)FN + PF)`; SPPF time is `O(P ceil(F/63)N + PF)`. All strategies may use `O(PF)` space for the complete detection table. SPPF additionally stores `O(ceil(F/63)N)` precomputed injection masks; serial and PPSF use `O(N)` working net values, aside from parsed patterns and fault metadata.
 
-The ATPG search uses five-valued good/faulty implication. PODEM selects activation and propagation objectives, backtraces toward PIs, and explores both PI values. The classical D-algorithm search starts with an activation D-cube, propagates through compatible D-frontier gate covers, justifies assigned internal values through J-frontier singular covers, and restores the cube when a cover fails. It has no PI-enumeration fallback. Branch and PO-tap faults are represented by a virtual buffer during D search, leaving the source circuit unchanged. D search prioritizes propagation before justification, open X paths before blocked paths, and easier singular covers first. XOR/XNOR covers solve parity over distinct input nets, including repeated-pin cancellation. FAN uses event-driven, reversible five-valued implication, X-path and output-distance ordering, static dominator path sensitization, controllability estimates, and multiple backtrace that combines objectives at PIs. This is a compact FAN implementation inspired by the local Atalanta reference; it does not include Atalanta's internal-value decisions, backward implication, dynamic dominators, or learning. FAN searches both PI values and exhausts remaining PIs before declaring a fault redundant. Every generated pattern is checked with the independent fault simulator. Fault dropping simulates each new pattern against the remaining faults; deterministic compaction then preserves the detected set and rebuilds the final detection table. The automatic fault order schedules D-algorithm faults nearest to an output first, while PODEM and FAN keep the original fault order. `--fault-order` overrides this choice; `--no-drop` uses original order for independent per-fault diagnostics.
+The ATPG search uses five-valued good/faulty implication. PODEM selects activation and propagation objectives, backtraces toward PIs, and explores both PI values. The classical D-algorithm search starts with an activation D-cube, propagates through compatible D-frontier gate covers, justifies assigned internal values through J-frontier singular covers, and restores the cube when a cover fails. It has no PI-enumeration fallback. Branch and PO-tap faults are represented by a virtual buffer during D search, leaving the source circuit unchanged. D search prioritizes propagation before justification, open X paths before blocked paths, and easier singular covers first. XOR/XNOR covers solve parity over distinct input nets, including repeated-pin cancellation. FAN (`src/atpg/fan/`) implements the published algorithm: bidirectional five-valued implication with conflict detection, a justification frontier, head-line decisions, X-path pruning, static dominator path sensitization, controllability estimates, and multiple backtrace. Values are asserted rather than derived, so a decision can land on an internal line; every assertion is intersected with what is already known and an empty intersection is a conflict, which is what lets a contradiction be found near the decision that caused it instead of at the bottom of the input tree.
+
+Lines are classified in Fujiwara's sense: a line reachable from a fanout branch is bound, everything else is free, and a free line driving a bound one is a head line. The fanin cone of a free line is a fanout-free tree, so any value on it is justifiable from the primary inputs and that justification cannot conflict with anything outside the cone. The search therefore decides only on head lines and justifies the free region once at the end, which keeps the entire fanout-free part of the circuit out of the decision tree. Outside the fault's output cone the good and faulty circuits are identical by construction, so only the cone carries two values.
+
+The D-frontier and the justification frontier are maintained as append-only candidate pools that each read filters into an exact view. Both pools are rewound by the same mark that rewinds the value trail: a gate dropped from a frontier during a deeper decision has to be able to rejoin it after the backtrack, and treating the pools as caches that are only ever pruned silently turns a detectable fault into a false redundancy claim.
+
+Still absent against Atalanta: dynamic unique-path sensitization and static learning. PODEM uses a separate forward-only incremental implication engine (`src/atpg/incremental_implication.hpp`): forward values are kept in place, each primary-input decision records only the nets it changed on a trail, and undoing a decision costs what that decision altered rather than a full re-simulation.
+
+Both searches backtrack on the two standard PODEM conditions: once the fault site holds a value, an empty D-frontier, or a D-frontier with no all-X path left to any output, means the effect cannot reach an output no matter what the remaining inputs are. Without those cutoffs the search enumerates primary inputs past branches that are already dead, which is what previously left faults aborted on every benchmark larger than c17.
+
+A fault the structural search abandons on its backtrack limit is undecided, not classified. `--sat-fallback on` (the default) hands it to the complete SAT engine in `src/atpg/sat`: a Tseitin encoding of the single-fault miter -- the good circuit beside a faulty copy of the fault's output cone, asserting a difference at some primary output -- solved by a small CDCL solver with two-watched-literal propagation, first-UIP learning, and Luby restarts. A satisfying assignment is a test pattern; unsatisfiability is a complete redundancy proof. `--algorithm sat` uses that engine on its own for every fault. Both verdicts are checked against exhaustive simulation on every fault of roughly 150 small circuits in the `atpg` test. Every generated pattern is checked with the independent fault simulator. Fault dropping simulates each new pattern against the remaining faults; deterministic compaction then preserves the detected set and rebuilds the final detection table. The automatic fault order schedules D-algorithm faults nearest to an output first, while PODEM and FAN keep the original fault order. `--fault-order` overrides this choice; `--no-drop` uses original order for independent per-fault diagnostics.
 
 Each JSON detection-table row now includes a `search` object with the per-fault status, decision and backtrack counts, termination reason, D/J frontier choice counts, and a bounded cover trace. Aborted searches retain the most recent 2048 choices. `trace_truncated` marks omitted choices, including the normal reduction of detected searches to their last 32 choices. Use `--no-drop` to run each fault directly and retain its full bounded trace even when the fault is detected. The text report lists aborted-fault diagnostics in Appendix B.
 
-The JSON format is provisional. The project specification says the official schema is in a course repository, but that repository and schema were not supplied and could not be located by name. The JSON has the required six top-level keys and is checked for syntax and consistency; exact grader schema compatibility is unverified.
+### JSON companion schema
+
+Section 8.4 says the official schema lives in the course repository. That repository was not
+supplied, so the format FaTA-G emits is defined by
+[schema/fatag-report.schema.json](schema/fatag-report.schema.json) instead. It is derived from the
+section 8.2 text report rather than invented separately: **every data line of the text report has
+exactly one counterpart in the JSON**, and the schema records which, in the `x-report-key`
+annotation on each property.
+
+`scripts/check_report_json.py` reads those annotations and enforces the correspondence, so the two
+reports cannot drift apart. It checks three things: the JSON validates against the schema; every
+section 8.2 line has the value the schema says it should have in the JSON; and the section 8.3
+consistency rules hold. Three ctest cases run it (`report_schema`, `report_schema_collapse_none`,
+`report_schema_sat`), and it passes on all eleven benchmarks and on every option combination
+(`--collapse none|dominance|both`, `--no-drop`, `--fill zero`, each `--algorithm`,
+`--sat-fallback off`, `--mode faultsim`). Run it by hand with:
+
+```sh
+python3 scripts/check_report_json.py build/release/fata-g benchmarks/c17.bench
+```
+
+Field names are the section 8.2 keys, lowercased and section-qualified:
+
+| Text report line | JSON path |
+| --- | --- |
+| `Primary inputs`, `Primary outputs`, `Gates`, `Nets`, `Lines` | `circuit.primary_inputs`, `.primary_outputs`, `.gates`, `.nets`, `.lines` |
+| `Gate types` | `circuit.gate_types` (object keyed by gate name) |
+| `Levels (max depth)` | `circuit.levels_max_depth` |
+| `Uncollapsed faults` / `SA0` / `SA1` | `faults.uncollapsed`, `.uncollapsed_sa0`, `.uncollapsed_sa1` |
+| `Collapsed faults` / `SA0` / `SA1` | `faults.collapsed`, `.collapsed_sa0`, `.collapsed_sa1` |
+| `Collapsing method`, `Evaluated list` | `faults.collapsing_method`, `.evaluated_list` |
+| `Algorithm`, `Seed`, `Backtrack limit`, `Time limit (s)` | `atpg.algorithm`, `.seed`, `.backtrack_limit`, `.time_limit_seconds` |
+| `Patterns (before/after compaction)` | `atpg.patterns_before_compaction`, `.patterns_after_compaction` |
+| `Faults detected`, `Undetectable`, `Aborted`, `CPU time (s)` | `atpg.detected`, `.undetectable`, `.aborted`, `.cpu_seconds` |
+| `Fault coverage (FC)` / `Test coverage (TC)` / `ATPG effectiveness (AE)` | `coverage.fc`, `.tc`, `.ae` |
+| `SA0 fault coverage`, `SA1 fault coverage` | `coverage.sa0`, `coverage.sa1` |
+| `Coverage by driver type`, `Coverage by level` | `coverage.by_driver_type`, `.by_level` |
+| Section 5 rows | `detection_table[]` |
+| `APPENDIX A` rows | `vectors[]` |
+
+Percentages are numbers already rounded to two decimals half-up; `null` is the text report's `N/A`.
+`atpg.fault_order`, `atpg.decisions`, `atpg.backtracks`, `atpg.budget_exhausted` and the per-fault
+`search` object are extensions with no section 8.2 line. If the official schema does turn up, the
+field names are confined to `src/report/json_reporter.cpp` and the schema file.
+
+The content is therefore complete and self-consistent against section 8.2; what remains unverified
+is only whether the grader's field *names* match these.
 
 To compare with Atalanta and compare the three ATPG strategies:
 
@@ -120,6 +176,14 @@ python3 scripts/compare_atpg_algorithms.py build/linux/fata-g benchmarks/c17.ben
 python3 scripts/compare_all_atpg_atalanta.py build/linux-release/fata-g /home/mohamed/.local/bin/atalanta benchmarks --output reports/all_benchmarks_atpg_comparison_optimized
 ```
 
-The Atalanta script also extracts its generated vectors and fault-simulates them with FaTA-G. Atalanta uses FAN, so vector IDs and exact patterns need not match. With the revised D search, c17 detects all 22 collapsed faults and c432 detects 520 of 524 (99.24%), meeting the c432 Section 9.2 TC and AE targets. Atalanta reports 99.237% on c432. The remaining four faults are aborted rather than proven redundant. See `reports/c432.d.diagnosis.md` for the F402, F404, and F472 comparison against Atalanta witnesses. Other benchmark targets and redundancy classification still need verification; current tests do not establish full specification compliance.
+The all-benchmark comparison reports fault coverage (FC), test coverage (TC), and ATPG effectiveness (AE) from detected, proven undetectable, and aborted counts. It resumes completed runs by default; add `--rerun` to measure every circuit again.
+
+The Atalanta script also extracts its generated vectors and fault-simulates them with FaTA-G. Atalanta uses FAN, so vector IDs and exact patterns need not match. See `reports/c432.d.diagnosis.md` for the F402, F404, and F472 comparison against Atalanta witnesses.
+
+### Reproducibility
+
+Every reported line is deterministic for a fixed `--seed` except `CPU time (s)`, which measures the run and therefore varies between machines. Section 8.1 of the specification requires deterministic lines while Section 8.2 mandates this one, so a report comparison should ignore `CPU time (s)` the same way it ignores `Date`.
+
+The backtrack limit is the primary effort control and `--time-limit` is a safety net, as Section 9.3 requires. If the time budget does stop a run, the fault counts depend on machine speed; the tool then writes a warning to stderr and sets `atpg.budget_exhausted` in the JSON. On the ISCAS'85 set with default settings that never fires -- the slowest circuit finishes in a few seconds.
 
 The optimized comparison and before/after summary are in [reports/all_benchmarks_atpg_comparison_optimized.md](reports/all_benchmarks_atpg_comparison_optimized.md) and [reports/atpg_optimization_results.md](reports/atpg_optimization_results.md).

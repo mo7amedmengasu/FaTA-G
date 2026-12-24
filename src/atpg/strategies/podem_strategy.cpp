@@ -3,5 +3,5 @@
 namespace fatag {
 FaultATPGResult PODEMStrategy::generate(const Circuit& circuit, const Fault& fault,
                                        const ATPGConfig& config) const
-{ return detail::searchFault(circuit, fault, config, true); }
+{ return detail::searchFault(circuit, fault, config); }
 } // namespace fatag

@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/fatag-report.schema.json",
+  "title": "FaTA-G report companion",
+  "description": "Schema for the JSON companion required by specification section 8.4. The course repository holding the official schema was not available, so this document defines the format FaTA-G emits. It is derived from the section 8.2 text report: every data line of that report has exactly one counterpart here, recorded in the x-report-key annotation of the corresponding property. scripts/check_report_json.py enforces that correspondence, so the two reports cannot drift apart.",
+  "type": "object",
+  "required": ["circuit", "faults", "atpg", "coverage", "detection_table", "vectors"],
+  "additionalProperties": false,
+  "properties": {
+    "circuit": {
+      "description": "Section 1, CIRCUIT STATISTICS, plus the report header.",
+      "type": "object",
+      "required": ["netlist", "date", "primary_inputs", "primary_outputs", "gates",
+                   "nets", "lines", "levels_max_depth", "gate_types"],
+      "additionalProperties": false,
+      "properties": {
+        "netlist": {"type": "string", "x-report-key": "Netlist", "x-compare": "string"},
+        "date": {"type": "string", "x-report-key": "Date", "x-compare": "ignore",
+                 "description": "ISO 8601 YYYY-MM-DD HH:MM. Ignored when reports are compared."},
+        "primary_inputs": {"type": "integer", "minimum": 1,
+                           "x-report-key": "Primary inputs", "x-compare": "integer"},
+        "primary_outputs": {"type": "integer", "minimum": 1,
+                            "x-report-key": "Primary outputs", "x-compare": "integer"},
+        "gates": {"type": "integer", "minimum": 0,
+                  "x-report-key": "Gates", "x-compare": "integer"},
+        "nets": {"type": "integer", "minimum": 1,
+                 "x-report-key": "Nets", "x-compare": "integer"},
+        "lines": {"type": "integer", "minimum": 1,
+                  "x-report-key": "Lines", "x-compare": "integer"},
+        "levels_max_depth": {"type": "integer", "minimum": 0,
+                             "x-report-key": "Levels (max depth)", "x-compare": "integer"},
+        "gate_types": {
+          "description": "Counts per gate type, in the fixed order of the text line.",
+          "type": "object",
+          "required": ["AND", "OR", "NOT", "NAND", "NOR", "XOR", "XNOR", "BUFF"],
+          "additionalProperties": false,
+          "x-report-key": "Gate types", "x-compare": "labelled_counts",
+          "patternProperties": {"^(AND|OR|NOT|NAND|NOR|XOR|XNOR|BUFF)$":
+                                {"type": "integer", "minimum": 0}}
+        }
+      }
+    },
+    "faults": {
+      "description": "Section 2, FAULT LIST.",
+      "type": "object",
+      "required": ["uncollapsed", "uncollapsed_sa0", "uncollapsed_sa1", "collapsed",
+                   "collapsed_sa0", "collapsed_sa1", "collapsing_method", "evaluated_list"],
+      "additionalProperties": false,
+      "properties": {
+        "uncollapsed": {"type": "integer", "minimum": 0,
+                        "x-report-key": "Uncollapsed faults", "x-compare": "integer"},
+        "uncollapsed_sa0": {"type": "integer", "minimum": 0,
+                            "x-report-key": "Uncollapsed SA0", "x-compare": "integer"},
+        "uncollapsed_sa1": {"type": "integer", "minimum": 0,
+                            "x-report-key": "Uncollapsed SA1", "x-compare": "integer"},
+        "collapsing_method": {"type": "string",
+                              "enum": ["equivalence", "none", "dominance", "both"],
+                              "x-report-key": "Collapsing method", "x-compare": "string"},
+        "collapsed": {"type": "integer", "minimum": 0,
+                      "x-report-key": "Collapsed faults", "x-compare": "integer",
+                      "description": "Size of the evaluated list. Equals `uncollapsed` when collapsing is off."},
+        "collapsed_sa0": {"type": "integer", "minimum": 0,
+                          "x-report-key": "Collapsed SA0", "x-compare": "integer"},
+        "collapsed_sa1": {"type": "integer", "minimum": 0,
+                          "x-report-key": "Collapsed SA1", "x-compare": "integer"},
+        "evaluated_list": {"type": "string", "enum": ["collapsed", "uncollapsed"],
+                           "x-report-key": "Evaluated list", "x-compare": "string"}
+      }
+    },
+    "atpg": {
+      "description": "Section 3, TEST PATTERN GENERATION. `fault_order`, `decisions`, `backtracks` and `budget_exhausted` are extensions with no section 8.2 line.",
+      "type": "object",
+      "required": ["algorithm", "seed", "backtrack_limit", "time_limit_seconds",
+                   "patterns_before_compaction", "patterns_after_compaction",
+                   "detected", "undetectable", "aborted", "cpu_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {"type": "string",
+                      "enum": ["PODEM", "FAN", "D-algorithm", "SAT", "fault simulation"],
+                      "x-report-key": "Algorithm", "x-compare": "string"},
+        "seed": {"type": "integer", "minimum": 0,
+                 "x-report-key": "Seed", "x-compare": "integer"},
+        "fault_order": {"type": "string", "enum": ["auto", "original", "output-first"]},
+        "backtrack_limit": {"type": "integer", "minimum": 0,
+                            "x-report-key": "Backtrack limit", "x-compare": "integer"},
+        "time_limit_seconds": {"type": "number", "minimum": 0,
+                               "x-report-key": "Time limit (s)", "x-compare": "number"},
+        "patterns_before_compaction": {"type": "integer", "minimum": 0,
+                                       "x-report-key": "Patterns (before compaction)",
+                                       "x-compare": "integer"},
+        "patterns_after_compaction": {"type": "integer", "minimum": 0,
+                                      "x-report-key": "Patterns (after compaction)",
+                                      "x-compare": "integer"},
+        "detected": {"type": "integer", "minimum": 0,
+                     "x-report-key": "Faults detected", "x-compare": "integer"},
+        "undetectable": {"type": "integer", "minimum": 0,
+                         "x-report-key": "Undetectable", "x-compare": "integer"},
+        "aborted": {"type": "integer", "minimum": 0,
+                    "x-report-key": "Aborted", "x-compare": "integer"},
+        "cpu_seconds": {"type": "number", "minimum": 0,
+                        "x-report-key": "CPU time (s)", "x-compare": "ignore",
+                        "description": "Measures the run, so it varies between machines. Like Date, exclude it when comparing reports."},
+        "decisions": {"type": "integer", "minimum": 0},
+        "backtracks": {"type": "integer", "minimum": 0},
+        "budget_exhausted": {"type": "boolean",
+                             "description": "True when the run stopped on the time budget rather than the backtrack limit. Fault counts are only reproducible across machines when this is false."}
+      }
+    },
+    "coverage": {
+      "description": "Section 4, FAULT COVERAGE ANALYSIS. Percentages are numbers already rounded to two decimals, half-up; null is the text report's N/A.",
+      "type": "object",
+      "required": ["fc", "tc", "ae", "sa0", "sa1", "by_driver_type", "by_level"],
+      "additionalProperties": false,
+      "properties": {
+        "fc": {"type": ["number", "null"],
+               "x-report-key": "Fault coverage (FC)", "x-compare": "percent"},
+        "tc": {"type": ["number", "null"],
+               "x-report-key": "Test coverage (TC)", "x-compare": "percent"},
+        "ae": {"type": ["number", "null"],
+               "x-report-key": "ATPG effectiveness (AE)", "x-compare": "percent"},
+        "sa0": {"type": ["number", "null"],
+                "x-report-key": "SA0 fault coverage", "x-compare": "percent"},
+        "sa1": {"type": ["number", "null"],
+                "x-report-key": "SA1 fault coverage", "x-compare": "percent"},
+        "by_driver_type": {
+          "type": "object",
+          "x-report-key": "Coverage by driver type", "x-compare": "labelled_percents",
+          "additionalProperties": {"$ref": "#/$defs/bucket"}
+        },
+        "by_level": {
+          "type": "object",
+          "x-report-key": "Coverage by level", "x-compare": "labelled_percents",
+          "propertyNames": {"pattern": "^L[0-9]+$"},
+          "additionalProperties": {"$ref": "#/$defs/bucket"}
+        }
+      }
+    },
+    "detection_table": {
+      "description": "Section 5, DETECTION TABLE. One entry per fault of the evaluated list, in the same order as the text rows.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["fault_id", "line", "type", "status", "detecting_vectors"],
+        "additionalProperties": false,
+        "properties": {
+          "fault_id": {"type": "string", "pattern": "^F[0-9]{3,}$"},
+          "line": {"type": "string",
+                   "description": "Net name for a stem; `net->gate[pin]` for a fanout branch; `net->PO` for a primary-output tap."},
+          "type": {"type": "string", "enum": ["SA0", "SA1"]},
+          "status": {"type": "string", "enum": ["Detected", "Undetectable", "Aborted"]},
+          "detecting_vectors": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^v[0-9]{3,}$"},
+            "description": "First detecting vector with fault dropping; all of them under --no-drop. Empty unless status is Detected."
+          },
+          "search": {"$ref": "#/$defs/search"}
+        }
+      }
+    },
+    "vectors": {
+      "description": "APPENDIX A, TEST VECTORS. Length equals atpg.patterns_after_compaction.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "bits"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^v[0-9]{3,}$"},
+          "bits": {"type": "string", "pattern": "^[01]+$",
+                   "description": "One character per primary input, in INPUT declaration order."}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "bucket": {
+      "type": "object",
+      "required": ["detected", "total", "percent"],
+      "additionalProperties": false,
+      "properties": {
+        "detected": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0},
+        "percent": {"type": ["number", "null"]}
+      }
+    },
+    "search": {
+      "description": "Per-fault ATPG telemetry. An extension; it has no section 8.2 counterpart and appears in the text report only as APPENDIX B for aborted faults.",
+      "type": "object",
+      "required": ["attempted", "status", "decisions", "backtracks", "termination_reason"],
+      "additionalProperties": false,
+      "properties": {
+        "attempted": {"type": "boolean"},
+        "status": {"type": "string", "enum": ["Detected", "Undetectable", "Aborted"]},
+        "decisions": {"type": "integer", "minimum": 0},
+        "backtracks": {"type": "integer", "minimum": 0},
+        "sat_conflicts": {"type": "integer", "minimum": 0},
+        "termination_reason": {"type": "string"},
+        "trace_truncated": {"type": "boolean"},
+        "frontier_choice_counts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["frontier", "gate", "choices"],
+            "additionalProperties": false,
+            "properties": {
+              "frontier": {"type": "string", "enum": ["D", "J"]},
+              "gate": {"type": "string"},
+              "choices": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "frontier_trace": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["frontier", "gate", "good_cover", "faulty_cover", "backtracks_before"],
+            "additionalProperties": false,
+            "properties": {
+              "frontier": {"type": "string", "enum": ["D", "J"]},
+              "gate": {"type": "string"},
+              "good_cover": {"type": "string"},
+              "faulty_cover": {"type": "string"},
+              "backtracks_before": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    }
+  }
+}

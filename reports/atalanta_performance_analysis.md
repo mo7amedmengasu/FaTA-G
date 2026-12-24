@@ -26,7 +26,7 @@ support a search-order and implication problem. Atalanta also proves redundant
 faults that FaTA-G leaves aborted: on c499 it proves 8 and aborts 0, while
 FaTA-G FAN proves 0 and aborts 8. Atalanta does not win every FC comparison:
 FaTA-G FAN detects 99.51% on c6288 versus Atalanta's 99.380%, but Atalanta's
-fault efficiency remains higher because it proves 34 redundant faults.
+ATPG effectiveness remains higher because it proves 34 redundant faults.
 
 An independent Release build experiment shows how much compilation matters:
 

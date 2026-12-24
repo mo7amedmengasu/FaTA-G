@@ -3,7 +3,9 @@
 #include "strategies/d_algorithm_strategy.hpp"
 #include "strategies/fan_strategy.hpp"
 #include "strategies/podem_strategy.hpp"
+#include "strategies/sat_strategy.hpp"
 #include "fault/fault_generator.hpp"
+#include "simulator/fault/simulation_core.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -79,11 +81,15 @@ ATPGRunResult ATPGEngine::run(const Circuit& circuit, const ATPGRunConfig& confi
     DAlgorithmStrategy dAlgorithm;
     PODEMStrategy podem;
     FANStrategy fan;
+    SATStrategy sat;
     const IATPGStrategy& strategy = config.algorithm == ATPGAlgorithm::PODEM ?
         static_cast<const IATPGStrategy&>(podem) :
         config.algorithm == ATPGAlgorithm::FAN ?
         static_cast<const IATPGStrategy&>(fan) :
+        config.algorithm == ATPGAlgorithm::SAT ?
+        static_cast<const IATPGStrategy&>(sat) :
         static_cast<const IATPGStrategy&>(dAlgorithm);
+    const bool useSatFallback = config.satFallback && config.algorithm != ATPGAlgorithm::SAT;
     if (!faultsimOnly) {
         const FaultOrder selectedOrder = !config.faultDropping ? FaultOrder::Original :
             config.faultOrder == FaultOrder::Automatic ?
@@ -93,11 +99,28 @@ ATPGRunResult ATPGEngine::run(const Circuit& circuit, const ATPGRunConfig& confi
         for (std::size_t index : order) {
             if (result.status[index] == FaultStatus::Detected) continue;
             if (std::clock() >= perFault.cpuDeadline ||
-                std::chrono::steady_clock::now() >= perFault.wallDeadline) break;
-            const FaultATPGResult found = strategy.generate(circuit, result.evaluatedFaults[index], perFault);
+                std::chrono::steady_clock::now() >= perFault.wallDeadline) {
+                result.budgetExhausted = true;
+                break;
+            }
+            FaultATPGResult found = strategy.generate(circuit, result.evaluatedFaults[index], perFault);
+            // A structural abort is an undecided fault, not a classification.
+            // The complete engine decides it, which is what turns an aborted
+            // fault into either a pattern or a redundancy proof.
+            if (found.status == FaultStatus::Aborted && useSatFallback &&
+                found.reason != "total time limit") {
+                FaultATPGResult decided =
+                    sat.generate(circuit, result.evaluatedFaults[index], perFault);
+                decided.decisions = found.decisions;
+                decided.backtracks = found.backtracks;
+                if (decided.status != FaultStatus::Aborted)
+                    decided.reason = found.reason + ", then " + decided.reason;
+                found = std::move(decided);
+            }
             result.faultResults[index] = found;
             result.decisions += found.decisions;
             result.backtracks += found.backtracks;
+            if (found.reason == "total time limit") result.budgetExhausted = true;
             if (found.status == FaultStatus::Detected) {
                 const TestPattern binary = fill(found.cube, config.fill, random);
                 if (config.faultDropping) {
@@ -134,8 +157,20 @@ ATPGRunResult ATPGEngine::run(const Circuit& circuit, const ATPGRunConfig& confi
     }
     result.patternsBeforeCompaction = result.vectors.size();
     table = simulator.simulate(circuit, result.evaluatedFaults, result.vectors);
-    result.vectors = PatternCompactor::compact(result.vectors, table);
-    result.simulation = simulator.simulate(circuit, result.evaluatedFaults, result.vectors);
+    // Which faults a vector detects does not depend on the other vectors, so
+    // the compacted detection table is the retained rows of this one. A second
+    // full fault simulation of the compacted set would only reproduce it.
+    const auto kept = PatternCompactor::keptIndices(table);
+    std::vector<TestPattern> compacted;
+    std::vector<std::vector<std::size_t>> keptRows;
+    compacted.reserve(kept.size());
+    keptRows.reserve(kept.size());
+    for (std::size_t index : kept) {
+        compacted.push_back(result.vectors[index]);
+        keptRows.push_back(table.detectedByPattern[index]);
+    }
+    result.vectors = std::move(compacted);
+    result.simulation = detail::finishResult(std::move(keptRows), result.evaluatedFaults.size());
     if (result.simulation.detectedFaults != table.detectedFaults)
         throw std::logic_error("pattern compaction changed detected fault set");
     for (std::size_t hit : result.simulation.detectedFaults) result.status[hit] = FaultStatus::Detected;

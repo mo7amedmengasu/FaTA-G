@@ -15,40 +15,44 @@
         "detected": 1566,
         "redundant": 8,
         "aborted": 0,
-        "fc": 99.492,
-        "fe": 100.0,
+        "fc": 99.49,
         "cpu_seconds": 0.0,
-        "process_cpu_seconds": 0.010516999999999999
+        "process_cpu_seconds": 0.010516999999999999,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 1574,
         "detected": 1127,
         "redundant": 0,
         "aborted": 447,
-        "fc": 71.6010165184244,
-        "fe": 71.6010165184244,
+        "fc": 71.6,
         "cpu_seconds": 60.0913,
-        "process_cpu_seconds": 60.352154000000006
+        "process_cpu_seconds": 60.352154000000006,
+        "tc": 71.6,
+        "ae": 71.6
       },
       "podem": {
         "collapsed": 1574,
         "detected": 1552,
         "redundant": 0,
         "aborted": 22,
-        "fc": 98.60228716645489,
-        "fe": 98.60228716645489,
+        "fc": 98.6,
         "cpu_seconds": 12.1414,
-        "process_cpu_seconds": 12.163983000000002
+        "process_cpu_seconds": 12.163983000000002,
+        "tc": 98.6,
+        "ae": 98.6
       },
       "fan": {
         "collapsed": 1574,
         "detected": 1501,
         "redundant": 0,
         "aborted": 73,
-        "fc": 95.36213468869123,
-        "fe": 95.36213468869123,
+        "fc": 95.36,
         "cpu_seconds": 30.0171,
-        "process_cpu_seconds": 30.040395
+        "process_cpu_seconds": 30.040395,
+        "tc": 95.36,
+        "ae": 95.36
       }
     },
     "c17": {
@@ -58,9 +62,10 @@
         "redundant": 0,
         "aborted": 0,
         "fc": 100.0,
-        "fe": 100.0,
         "cpu_seconds": 0.0,
-        "process_cpu_seconds": 0.0021179999999958454
+        "process_cpu_seconds": 0.0021179999999958454,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 22,
@@ -68,9 +73,10 @@
         "redundant": 0,
         "aborted": 0,
         "fc": 100.0,
-        "fe": 100.0,
         "cpu_seconds": 0.000751,
-        "process_cpu_seconds": 0.0023309999999980846
+        "process_cpu_seconds": 0.0023309999999980846,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "podem": {
         "collapsed": 22,
@@ -78,9 +84,10 @@
         "redundant": 0,
         "aborted": 0,
         "fc": 100.0,
-        "fe": 100.0,
         "cpu_seconds": 0.00042,
-        "process_cpu_seconds": 0.0018220000000042091
+        "process_cpu_seconds": 0.0018220000000042091,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "fan": {
         "collapsed": 22,
@@ -88,9 +95,10 @@
         "redundant": 0,
         "aborted": 0,
         "fc": 100.0,
-        "fe": 100.0,
         "cpu_seconds": 0.000442,
-        "process_cpu_seconds": 0.002061999999998676
+        "process_cpu_seconds": 0.002061999999998676,
+        "tc": 100.0,
+        "ae": 100.0
       }
     },
     "c1908": {
@@ -99,10 +107,11 @@
         "detected": 1870,
         "redundant": 9,
         "aborted": 0,
-        "fc": 99.521,
-        "fe": 100.0,
+        "fc": 99.52,
         "cpu_seconds": 0.067,
-        "process_cpu_seconds": 0.047048000000003753
+        "process_cpu_seconds": 0.047048000000003753,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 1879,
@@ -110,29 +119,32 @@
         "redundant": 0,
         "aborted": 1879,
         "fc": 0.0,
-        "fe": 0.0,
         "cpu_seconds": 60.0079,
-        "process_cpu_seconds": 60.20671399999999
+        "process_cpu_seconds": 60.20671399999999,
+        "tc": 0.0,
+        "ae": 0.0
       },
       "podem": {
         "collapsed": 1879,
         "detected": 1826,
         "redundant": 0,
         "aborted": 53,
-        "fc": 97.17935071846728,
-        "fe": 97.17935071846728,
+        "fc": 97.18,
         "cpu_seconds": 42.1117,
-        "process_cpu_seconds": 42.13977800000001
+        "process_cpu_seconds": 42.13977800000001,
+        "tc": 97.18,
+        "ae": 97.18
       },
       "fan": {
         "collapsed": 1879,
         "detected": 1811,
         "redundant": 0,
         "aborted": 68,
-        "fc": 96.38105375199574,
-        "fe": 96.38105375199574,
+        "fc": 96.38,
         "cpu_seconds": 53.1748,
-        "process_cpu_seconds": 53.20282399999999
+        "process_cpu_seconds": 53.20282399999999,
+        "tc": 96.38,
+        "ae": 96.38
       }
     },
     "c2670": {
@@ -141,40 +153,44 @@
         "detected": 2630,
         "redundant": 90,
         "aborted": 27,
-        "fc": 95.741,
-        "fe": 99.01710957408082,
+        "fc": 95.74,
         "cpu_seconds": 0.65,
-        "process_cpu_seconds": 0.3943439999999896
+        "process_cpu_seconds": 0.3943439999999896,
+        "tc": 98.98,
+        "ae": 99.02
       },
       "d": {
         "collapsed": 2747,
         "detected": 2174,
         "redundant": 4,
         "aborted": 569,
-        "fc": 79.14088096104841,
-        "fe": 79.28649435748089,
+        "fc": 79.14,
         "cpu_seconds": 60.2036,
-        "process_cpu_seconds": 60.369715000000014
+        "process_cpu_seconds": 60.369715000000014,
+        "tc": 79.26,
+        "ae": 79.29
       },
       "podem": {
         "collapsed": 2747,
         "detected": 2465,
         "redundant": 0,
         "aborted": 282,
-        "fc": 89.73425555151074,
-        "fe": 89.73425555151074,
+        "fc": 89.73,
         "cpu_seconds": 60.5406,
-        "process_cpu_seconds": 60.583718999999945
+        "process_cpu_seconds": 60.583718999999945,
+        "tc": 89.73,
+        "ae": 89.73
       },
       "fan": {
         "collapsed": 2747,
         "detected": 2333,
         "redundant": 0,
         "aborted": 414,
-        "fc": 84.92901346923917,
-        "fe": 84.92901346923917,
+        "fc": 84.93,
         "cpu_seconds": 60.3509,
-        "process_cpu_seconds": 60.39039800000002
+        "process_cpu_seconds": 60.39039800000002,
+        "tc": 84.93,
+        "ae": 84.93
       }
     },
     "c3540": {
@@ -183,40 +199,44 @@
         "detected": 3291,
         "redundant": 137,
         "aborted": 0,
-        "fc": 96.004,
-        "fe": 100.0,
+        "fc": 96.0,
         "cpu_seconds": 0.05,
-        "process_cpu_seconds": 0.03649300000006406
+        "process_cpu_seconds": 0.03649300000006406,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 3428,
         "detected": 1477,
         "redundant": 0,
         "aborted": 1951,
-        "fc": 43.08634772462077,
-        "fe": 43.08634772462077,
+        "fc": 43.09,
         "cpu_seconds": 60.0825,
-        "process_cpu_seconds": 60.23656699999998
+        "process_cpu_seconds": 60.23656699999998,
+        "tc": 43.09,
+        "ae": 43.09
       },
       "podem": {
         "collapsed": 3428,
         "detected": 2724,
         "redundant": 0,
         "aborted": 704,
-        "fc": 79.463243873979,
-        "fe": 79.463243873979,
+        "fc": 79.46,
         "cpu_seconds": 60.7111,
-        "process_cpu_seconds": 60.763243999999986
+        "process_cpu_seconds": 60.763243999999986,
+        "tc": 79.46,
+        "ae": 79.46
       },
       "fan": {
         "collapsed": 3428,
         "detected": 2340,
         "redundant": 0,
         "aborted": 1088,
-        "fc": 68.26137689614936,
-        "fe": 68.26137689614936,
+        "fc": 68.26,
         "cpu_seconds": 60.3319,
-        "process_cpu_seconds": 60.37935999999999
+        "process_cpu_seconds": 60.37935999999999,
+        "tc": 68.26,
+        "ae": 68.26
       }
     },
     "c432": {
@@ -225,40 +245,44 @@
         "detected": 520,
         "redundant": 1,
         "aborted": 3,
-        "fc": 99.237,
-        "fe": 99.42748091603053,
+        "fc": 99.24,
         "cpu_seconds": 0.0,
-        "process_cpu_seconds": 0.010029999999972006
+        "process_cpu_seconds": 0.010029999999972006,
+        "tc": 99.43,
+        "ae": 99.43
       },
       "d": {
         "collapsed": 524,
         "detected": 520,
         "redundant": 0,
         "aborted": 4,
-        "fc": 99.23664122137404,
-        "fe": 99.23664122137404,
+        "fc": 99.24,
         "cpu_seconds": 1.11156,
-        "process_cpu_seconds": 1.1310060000000135
+        "process_cpu_seconds": 1.1310060000000135,
+        "tc": 99.24,
+        "ae": 99.24
       },
       "podem": {
         "collapsed": 524,
         "detected": 513,
         "redundant": 0,
         "aborted": 11,
-        "fc": 97.90076335877863,
-        "fe": 97.90076335877863,
+        "fc": 97.9,
         "cpu_seconds": 1.43916,
-        "process_cpu_seconds": 1.4473120000000108
+        "process_cpu_seconds": 1.4473120000000108,
+        "tc": 97.9,
+        "ae": 97.9
       },
       "fan": {
         "collapsed": 524,
         "detected": 504,
         "redundant": 0,
         "aborted": 20,
-        "fc": 96.18320610687023,
-        "fe": 96.18320610687023,
+        "fc": 96.18,
         "cpu_seconds": 2.57092,
-        "process_cpu_seconds": 2.5787949999999853
+        "process_cpu_seconds": 2.5787949999999853,
+        "tc": 96.18,
+        "ae": 96.18
       }
     },
     "c499": {
@@ -267,40 +291,44 @@
         "detected": 750,
         "redundant": 8,
         "aborted": 0,
-        "fc": 98.945,
-        "fe": 100.0,
+        "fc": 98.94,
         "cpu_seconds": 0.0,
-        "process_cpu_seconds": 0.006490999999982705
+        "process_cpu_seconds": 0.006490999999982705,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 758,
         "detected": 718,
         "redundant": 0,
         "aborted": 40,
-        "fc": 94.72295514511873,
-        "fe": 94.72295514511873,
+        "fc": 94.72,
         "cpu_seconds": 13.1621,
-        "process_cpu_seconds": 13.34394900000001
+        "process_cpu_seconds": 13.34394900000001,
+        "tc": 94.72,
+        "ae": 94.72
       },
       "podem": {
         "collapsed": 758,
         "detected": 750,
         "redundant": 0,
         "aborted": 8,
-        "fc": 98.94459102902374,
-        "fe": 98.94459102902374,
+        "fc": 98.94,
         "cpu_seconds": 2.85192,
-        "process_cpu_seconds": 2.862828000000036
+        "process_cpu_seconds": 2.862828000000036,
+        "tc": 98.94,
+        "ae": 98.94
       },
       "fan": {
         "collapsed": 758,
         "detected": 750,
         "redundant": 0,
         "aborted": 8,
-        "fc": 98.94459102902374,
-        "fe": 98.94459102902374,
+        "fc": 98.94,
         "cpu_seconds": 2.23528,
-        "process_cpu_seconds": 2.245896000000016
+        "process_cpu_seconds": 2.245896000000016,
+        "tc": 98.94,
+        "ae": 98.94
       }
     },
     "c5315": {
@@ -309,40 +337,44 @@
         "detected": 5291,
         "redundant": 59,
         "aborted": 0,
-        "fc": 98.897,
-        "fe": 100.0,
+        "fc": 98.9,
         "cpu_seconds": 0.083,
-        "process_cpu_seconds": 0.06086299999998346
+        "process_cpu_seconds": 0.06086299999998346,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 5350,
         "detected": 4159,
         "redundant": 0,
         "aborted": 1191,
-        "fc": 77.73831775700934,
-        "fe": 77.73831775700934,
+        "fc": 77.74,
         "cpu_seconds": 60.6818,
-        "process_cpu_seconds": 60.82037300000002
+        "process_cpu_seconds": 60.82037300000002,
+        "tc": 77.74,
+        "ae": 77.74
       },
       "podem": {
         "collapsed": 5350,
         "detected": 4315,
         "redundant": 0,
         "aborted": 1035,
-        "fc": 80.65420560747664,
-        "fe": 80.65420560747664,
+        "fc": 80.65,
         "cpu_seconds": 60.801,
-        "process_cpu_seconds": 60.87261399999994
+        "process_cpu_seconds": 60.87261399999994,
+        "tc": 80.65,
+        "ae": 80.65
       },
       "fan": {
         "collapsed": 5350,
         "detected": 4973,
         "redundant": 0,
         "aborted": 377,
-        "fc": 92.95327102803738,
-        "fe": 92.95327102803738,
+        "fc": 92.95,
         "cpu_seconds": 61.9427,
-        "process_cpu_seconds": 62.01983299999998
+        "process_cpu_seconds": 62.01983299999998,
+        "tc": 92.95,
+        "ae": 92.95
       }
     },
     "c6288": {
@@ -352,39 +384,43 @@
         "redundant": 34,
         "aborted": 14,
         "fc": 99.38,
-        "fe": 99.81921487603306,
         "cpu_seconds": 0.55,
-        "process_cpu_seconds": 0.33740099999999984
+        "process_cpu_seconds": 0.33740099999999984,
+        "tc": 99.82,
+        "ae": 99.82
       },
       "d": {
         "collapsed": 7744,
         "detected": 7577,
         "redundant": 0,
         "aborted": 167,
-        "fc": 97.84349173553719,
-        "fe": 97.84349173553719,
+        "fc": 97.84,
         "cpu_seconds": 60.6758,
-        "process_cpu_seconds": 60.81349200000011
+        "process_cpu_seconds": 60.81349200000011,
+        "tc": 97.84,
+        "ae": 97.84
       },
       "podem": {
         "collapsed": 7744,
         "detected": 7281,
         "redundant": 0,
         "aborted": 463,
-        "fc": 94.02117768595042,
-        "fe": 94.02117768595042,
+        "fc": 94.02,
         "cpu_seconds": 60.8816,
-        "process_cpu_seconds": 60.97098900000003
+        "process_cpu_seconds": 60.97098900000003,
+        "tc": 94.02,
+        "ae": 94.02
       },
       "fan": {
         "collapsed": 7744,
         "detected": 7706,
         "redundant": 0,
         "aborted": 38,
-        "fc": 99.50929752066116,
-        "fe": 99.50929752066116,
+        "fc": 99.51,
         "cpu_seconds": 60.9351,
-        "process_cpu_seconds": 61.02169700000002
+        "process_cpu_seconds": 61.02169700000002,
+        "tc": 99.51,
+        "ae": 99.51
       }
     },
     "c7552": {
@@ -393,40 +429,44 @@
         "detected": 7411,
         "redundant": 77,
         "aborted": 62,
-        "fc": 98.159,
-        "fe": 99.17880794701986,
+        "fc": 98.16,
         "cpu_seconds": 3.433,
-        "process_cpu_seconds": 2.0656159999999772
+        "process_cpu_seconds": 2.0656159999999772,
+        "tc": 99.17,
+        "ae": 99.18
       },
       "d": {
         "collapsed": 7550,
         "detected": 3112,
         "redundant": 0,
         "aborted": 4438,
-        "fc": 41.21854304635762,
-        "fe": 41.21854304635762,
+        "fc": 41.22,
         "cpu_seconds": 60.3092,
-        "process_cpu_seconds": 60.43406499999992
+        "process_cpu_seconds": 60.43406499999992,
+        "tc": 41.22,
+        "ae": 41.22
       },
       "podem": {
         "collapsed": 7550,
         "detected": 6518,
         "redundant": 0,
         "aborted": 1032,
-        "fc": 86.33112582781457,
-        "fe": 86.33112582781457,
+        "fc": 86.33,
         "cpu_seconds": 64.5392,
-        "process_cpu_seconds": 64.6577890000001
+        "process_cpu_seconds": 64.6577890000001,
+        "tc": 86.33,
+        "ae": 86.33
       },
       "fan": {
         "collapsed": 7550,
         "detected": 6069,
         "redundant": 0,
         "aborted": 1481,
-        "fc": 80.3841059602649,
-        "fe": 80.3841059602649,
+        "fc": 80.38,
         "cpu_seconds": 63.0845,
-        "process_cpu_seconds": 63.19652000000002
+        "process_cpu_seconds": 63.19652000000002,
+        "tc": 80.38,
+        "ae": 80.38
       }
     },
     "c880": {
@@ -436,39 +476,43 @@
         "redundant": 0,
         "aborted": 0,
         "fc": 100.0,
-        "fe": 100.0,
         "cpu_seconds": 0.0,
-        "process_cpu_seconds": 0.007049999999935608
+        "process_cpu_seconds": 0.007049999999935608,
+        "tc": 100.0,
+        "ae": 100.0
       },
       "d": {
         "collapsed": 942,
         "detected": 913,
         "redundant": 0,
         "aborted": 29,
-        "fc": 96.92144373673037,
-        "fe": 96.92144373673037,
+        "fc": 96.92,
         "cpu_seconds": 13.7333,
-        "process_cpu_seconds": 13.834523999999988
+        "process_cpu_seconds": 13.834523999999988,
+        "tc": 96.92,
+        "ae": 96.92
       },
       "podem": {
         "collapsed": 942,
         "detected": 940,
         "redundant": 0,
         "aborted": 2,
-        "fc": 99.78768577494692,
-        "fe": 99.78768577494692,
+        "fc": 99.79,
         "cpu_seconds": 2.58258,
-        "process_cpu_seconds": 2.5967789999999695
+        "process_cpu_seconds": 2.5967789999999695,
+        "tc": 99.79,
+        "ae": 99.79
       },
       "fan": {
         "collapsed": 942,
         "detected": 903,
         "redundant": 0,
         "aborted": 39,
-        "fc": 95.85987261146497,
-        "fe": 95.85987261146497,
+        "fc": 95.86,
         "cpu_seconds": 12.5457,
-        "process_cpu_seconds": 12.558802000000014
+        "process_cpu_seconds": 12.558802000000014,
+        "tc": 95.86,
+        "ae": 95.86
       }
     }
   }

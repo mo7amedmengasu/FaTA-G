@@ -1,85 +1,57 @@
 #include "search.hpp"
-#include "atpg/implication.hpp"
+
+#include "atpg/incremental_implication.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <ctime>
+#include <limits>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace fatag::detail {
 namespace {
-struct Choice { std::size_t pi; char preferred; };
 
-std::optional<Choice> backtrace(const Circuit& circuit, const ImplicationState& state,
-                               const std::string& cube, NetId net, char goal)
-{
-    for (std::size_t i = 0; i < circuit.primaryInputs.size(); ++i)
-        if (circuit.primaryInputs[i] == net)
-            return cube[i] == 'X' ? std::optional<Choice>{{i, goal}} : std::nullopt;
-    const auto driver = circuit.nets[net].driver;
-    if (!driver) return std::nullopt;
-    const Gate& gate = circuit.gates[*driver];
-    switch (gate.type) {
-    case GateType::NOT: goal = goal == '0' ? '1' : '0'; break;
-    case GateType::NAND:
-    case GateType::NOR:
-    case GateType::XNOR: goal = goal == '0' ? '1' : '0'; break;
-    default: break;
-    }
-    char inputGoal = goal;
-    if (gate.type == GateType::XOR || gate.type == GateType::XNOR) {
-        bool parity = false;
-        for (NetId input : gate.inputs)
-            parity ^= state.nets[input].good == Ternary::One;
-        inputGoal = (parity ^ (goal == '1')) ? '1' : '0';
-    }
-    // A controllable path must end at an unassigned PI. Repeated pins are
-    // deliberately visited separately; the fallback search preserves completeness.
-    for (NetId input : gate.inputs) {
-        if (state.nets[input].good == Ternary::X) {
-            auto choice = backtrace(circuit, state, cube, input, inputGoal);
-            if (choice) return choice;
-        }
-    }
-    return std::nullopt;
-}
+struct Choice {
+    std::size_t pi;
+    char preferred;
+};
 
-NetId siteNet(const Fault& fault)
-{
-    if (const auto* site = std::get_if<NetStem>(&fault.site)) return site->net;
-    if (const auto* site = std::get_if<GateInputBranch>(&fault.site)) return site->net;
-    return std::get<PrimaryOutputBranch>(fault.site).net;
-}
+struct Objective {
+    NetId net;
+    Ternary value;
+};
 
-std::optional<Choice> objective(const Circuit& circuit, const Fault& fault,
-                                const ImplicationState& state, const std::string& cube)
-{
-    const NetId site = siteNet(fault);
-    if (state.nets[site].good == Ternary::X)
-        return backtrace(circuit, state, cube, site,
-                         fault.value == StuckAt::Zero ? '1' : '0');
-    for (GateId id : state.dFrontier) {
-        const Gate& gate = circuit.gates[id];
-        char noncontrolling = (gate.type == GateType::OR || gate.type == GateType::NOR)
-                                  ? '0' : '1';
-        if (gate.type == GateType::XOR || gate.type == GateType::XNOR)
-            noncontrolling = '0';
-        for (NetId input : gate.inputs) {
-            if (state.nets[input].good != Ternary::X) continue;
-            auto choice = backtrace(circuit, state, cube, input, noncontrolling);
-            if (choice) return choice;
-        }
-    }
-    return std::nullopt;
-}
-
-struct Search {
+// Classic PODEM: a single objective, a single backtrace path to one primary
+// input, and forward implication only. Decisions are always primary-input
+// assignments, so no justification frontier is needed.
+struct Solver {
     const Circuit& circuit;
     const Fault& fault;
     const ATPGConfig& config;
-    bool podem;
+    IncrementalImplication implication;
+    Controllability cost;
     FaultATPGResult result;
     std::string cube;
+    std::vector<std::size_t> piIndex;
+    std::vector<char> xpathMemo;
+    Snapshot state;
     bool aborted = false;
+
+    Solver(const Circuit& c, const Fault& f, const ATPGConfig& cfg)
+        : circuit(c), fault(f), config(cfg), implication(c, f) {}
+
+    void prepare()
+    {
+        implication.prepare();
+        cost.compute(circuit);
+        const std::size_t n = circuit.nets.size();
+        piIndex.assign(n, n);
+        xpathMemo.assign(n, 0);
+        for (std::size_t i = 0; i < circuit.primaryInputs.size(); ++i)
+            piIndex[circuit.primaryInputs[i]] = i;
+    }
 
     bool expired() const
     {
@@ -88,61 +60,152 @@ struct Search {
                 std::chrono::steady_clock::now() >= config.wallDeadline);
     }
 
+    std::size_t controlCost(NetId net, Ternary value) const
+    {
+        return value == Ternary::Zero ? cost.zero[net] : cost.one[net];
+    }
+
+    // The objective is either to activate the fault or to hold a non-controlling
+    // value on a side input of the D-frontier gate closest to an output.
+    std::optional<Objective> objective() const
+    {
+        const NetId site = siteNet(fault);
+        if (state[site].good == Ternary::X)
+            return Objective{site, fault.value == StuckAt::Zero ? Ternary::One :
+                                   Ternary::Zero};
+        if (state.dFrontier.empty()) return std::nullopt;
+        GateId selected = state.dFrontier.front();
+        for (GateId id : state.dFrontier)
+            if (cost.distanceToOutput[circuit.gates[id].output] <
+                cost.distanceToOutput[circuit.gates[selected].output])
+                selected = id;
+        const Gate& gate = circuit.gates[selected];
+        Ternary noncontrolling = Ternary::Zero;
+        if (gate.type == GateType::AND || gate.type == GateType::NAND)
+            noncontrolling = Ternary::One;
+        for (NetId input : gate.inputs)
+            if (state[input].good == Ternary::X)
+                return Objective{input, noncontrolling};
+        return std::nullopt;
+    }
+
+    // Walks one path back to an unassigned primary input, inverting the goal at
+    // inverting gates. A goal needing every input picks the hardest of them so
+    // that an impossible objective fails early; a goal needing one input picks
+    // the easiest.
+    std::optional<Choice> backtrace(NetId net, Ternary value) const
+    {
+        for (std::size_t step = 0; step <= circuit.nets.size(); ++step) {
+            if (piIndex[net] != circuit.nets.size()) {
+                if (cube[piIndex[net]] != 'X') return std::nullopt;
+                return Choice{piIndex[net], value == Ternary::One ? '1' : '0'};
+            }
+            const auto driver = circuit.nets[net].driver;
+            if (!driver) return std::nullopt;
+            const Gate& gate = circuit.gates[*driver];
+            if (gate.type == GateType::NOT) { net = gate.inputs[0]; value = invert(value); continue; }
+            if (gate.type == GateType::BUFF) { net = gate.inputs[0]; continue; }
+            if (gate.type == GateType::XOR || gate.type == GateType::XNOR) {
+                bool parity = gate.type == GateType::XNOR;
+                NetId chosen = circuit.nets.size();
+                for (NetId input : oddInputs(gate)) {
+                    const Ternary bit = state[input].good;
+                    if (bit == Ternary::X) {
+                        if (chosen == circuit.nets.size()) chosen = input;
+                    } else {
+                        parity ^= bit == Ternary::One;
+                    }
+                }
+                if (chosen == circuit.nets.size()) return std::nullopt;
+                // Remaining unknown inputs are assumed to settle at zero, so
+                // this one carries the parity difference.
+                net = chosen;
+                value = (parity ^ (value == Ternary::One)) ? Ternary::One : Ternary::Zero;
+                continue;
+            }
+            const bool inverting = gate.type == GateType::NAND || gate.type == GateType::NOR;
+            if (inverting) value = invert(value);
+            const bool andGate = gate.type == GateType::AND || gate.type == GateType::NAND;
+            const Ternary controlling = andGate ? Ternary::Zero : Ternary::One;
+            const bool needsOne = value == controlling;
+            NetId chosen = circuit.nets.size();
+            std::size_t best = needsOne ? std::numeric_limits<std::size_t>::max() : 0;
+            for (NetId input : gate.inputs) {
+                if (state[input].good != Ternary::X) continue;
+                const std::size_t current = controlCost(input, value);
+                if (chosen == circuit.nets.size() ||
+                    (needsOne ? current < best : current > best)) {
+                    chosen = input; best = current;
+                }
+            }
+            if (chosen == circuit.nets.size()) return std::nullopt;
+            net = chosen;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<Choice> choose() const
+    {
+        if (const auto goal = objective()) {
+            if (const auto choice = backtrace(goal->net, goal->value)) return choice;
+        }
+        // Falling back to an exhaustive primary-input split keeps an exhausted
+        // search a sound redundancy proof when backtrace cannot pick a path.
+        for (std::size_t i = 0; i < cube.size(); ++i)
+            if (cube[i] == 'X') return Choice{i, '0'};
+        return std::nullopt;
+    }
+
     bool visit()
     {
         if (expired()) { aborted = true; result.reason = "total time limit"; return false; }
-        const auto state = imply(circuit, fault, cube);
+        implication.snapshot(state);
         if (state.detected) { result.cube.bits = cube; return true; }
         if (!state.potential) return false;
-        std::optional<Choice> choice;
-        if (podem) choice = objective(circuit, fault, state, cube);
-        // A separate D-frontier-directed ordering, with exhaustive PI fallback.
-        if (!podem && !state.dFrontier.empty()) {
-            for (GateId id : state.dFrontier) {
-                for (NetId input : circuit.gates[id].inputs) {
-                    if (state.nets[input].good != Ternary::X) continue;
-                    choice = backtrace(circuit, state, cube, input, '1');
-                    if (choice) break;
-                }
-                if (choice) break;
-            }
+        if (state[siteNet(fault)].good != Ternary::X) {
+            if (state.dFrontier.empty()) return false;
+            if (!implication.anyFrontierObservable(state, xpathMemo)) return false;
         }
-        if (!choice) {
-            for (std::size_t i = 0; i < cube.size(); ++i)
-                if (cube[i] == 'X') { choice = Choice{i, '0'}; break; }
-        }
+        const auto choice = choose();
         if (!choice) return false;
-        const std::size_t index = choice->pi;
-        const char first = choice->preferred;
-        for (char value : {first, first == '0' ? '1' : '0'}) {
+        for (char value : {choice->preferred, choice->preferred == '0' ? '1' : '0'}) {
             if (result.backtracks >= config.backtrackLimit) {
-                aborted = true; result.reason = "backtrack limit"; break;
+                aborted = true; result.reason = "backtrack limit"; return false;
             }
-            cube[index] = value;
+            const std::size_t checkpoint = implication.checkpoint();
+            cube[choice->pi] = value;
+            implication.assignPI(circuit.primaryInputs[choice->pi],
+                                 value == '0' ? Ternary::Zero : Ternary::One);
             ++result.decisions;
             if (visit()) return true;
-            cube[index] = 'X';
-            if (aborted) break;
-            ++result.backtracks;
+            implication.restore(checkpoint);
+            cube[choice->pi] = 'X';
+            if (aborted) return false;
+            if (result.backtracks < config.backtrackLimit) ++result.backtracks;
         }
         return false;
     }
 };
+
 } // namespace
 
 FaultATPGResult searchFault(const Circuit& circuit, const Fault& fault,
-                           const ATPGConfig& config, bool podem)
+                            const ATPGConfig& config)
 {
     const auto start = std::chrono::steady_clock::now();
-    Search search{circuit, fault, config, podem, {}, std::string(circuit.primaryInputs.size(), 'X')};
-    const bool found = search.visit();
-    search.result.attempted = true;
-    search.result.status = found ? FaultStatus::Detected :
-                           search.aborted ? FaultStatus::Aborted : FaultStatus::Undetectable;
-    if (search.result.reason.empty())
-        search.result.reason = found ? "fault effect reached a primary output" : "search exhausted";
-    search.result.seconds = std::chrono::duration<double>(
+    Solver solver(circuit, fault, config);
+    solver.prepare();
+    solver.cube.assign(circuit.primaryInputs.size(), 'X');
+    const bool found = solver.visit();
+    solver.result.attempted = true;
+    solver.result.status = found ? FaultStatus::Detected :
+                           solver.aborted ? FaultStatus::Aborted : FaultStatus::Undetectable;
+    if (solver.result.reason.empty())
+        solver.result.reason = found ? "fault effect reached a primary output" :
+                                       "search exhausted";
+    solver.result.seconds = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - start).count();
-    return search.result;
+    return solver.result;
 }
+
 } // namespace fatag::detail

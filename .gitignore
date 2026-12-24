@@ -1,6 +1,8 @@
 # Build directories
 /build/
+/build-*/
 /cmake-build-*/
+/out/
 
 # In-source CMake, Ninja, and CTest output
 /CMakeCache.txt
@@ -14,7 +16,7 @@
 /DartConfiguration.tcl
 /Testing/
 
-# Local CMake overrides
+# Local CMake overrides. CMakePresets.json is committed; this one is personal.
 /CMakeUserPresets.json
 
 # Compiler and linker output
@@ -29,22 +31,52 @@
 *.pdb
 /a.out
 
-# OS metadata
+# Crash and sanitizer leftovers
+core
+vgcore.*
+*.tmp
+
+# Reports produced by a tool run. With no --out/--json the tool writes them
+# next to the netlist, and most runs write them to the working directory. The
+# curated copies under reports/ are committed on purpose, so nothing here may
+# match that directory.
+/*.report.txt
+/*.report.json
+/benchmarks/*.report.txt
+/benchmarks/*.report.json
+
+# Vector files extracted from Atalanta by scripts/compare_atpg_atalanta.py.
+# c17.vec is a hand-written fixture the test suite depends on.
+/benchmarks/*.vec
+!/benchmarks/c17.vec
+
+# Python caches, anywhere in the tree
+__pycache__/
+*.py[cod]
+
+# Local Python reference environment
+/refrence_logic_simulator/logic-sim-env/
+
+# Vendored reference tools and environments, kept locally rather than committed
+/Atalanta/
+/refrence_logic_simulator/
+/refrence_atpg_FAN/
+
+# Agent and cloud tool scratch directories
+/.agents/
+/.aws/
+/.codex/
+/.claude/
+
+# Editor and OS metadata. .vscode/ is committed for the shared build tasks.
+*.swp
+*~
+.idea/
+*.user
 Thumbs.db
 .DS_Store
 
-# docs
+# PDFs. NOTE: this also ignores the project report deliverable required by
+# specification section 10. Remove this rule, or add an exception such as
+# "!/report/FaTA-G-report.pdf", before committing that document.
 *.pdf
-
-# Local Python reference environment and caches
-/refrence_logic_simulator/logic-sim-env/
-/refrence_logic_simulator/__pycache__/
-
-
-/refence_logic_simulator/
-
-/Atalanta/
-
-/refrence_logic_simulator/
-
-/refrence_atpg_FAN/

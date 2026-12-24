@@ -20,6 +20,9 @@ struct ATPGRunConfig {
     std::size_t backtrackLimit = 1000;
     double timeLimitSeconds = 60;
     bool faultDropping = true;
+    // Retry a fault the structural search abandoned with the complete SAT
+    // engine, so an aborted fault is resolved rather than merely reported.
+    bool satFallback = true;
 };
 
 struct ATPGRunResult {
@@ -34,6 +37,10 @@ struct ATPGRunResult {
     std::size_t backtracks = 0;
     double cpuSeconds = 0;
     double wallSeconds = 0;
+    // True when the run stopped on the wall or CPU budget rather than on the
+    // backtrack limit. Results are only reproducible across machines when this
+    // is false, so it is reported rather than left implicit.
+    bool budgetExhausted = false;
 };
 
 class ATPGEngine {

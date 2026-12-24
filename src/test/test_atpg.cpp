@@ -3,7 +3,9 @@
 #include "atpg/strategies/d_algorithm_strategy.hpp"
 #include "atpg/strategies/fan_strategy.hpp"
 #include "atpg/strategies/podem_strategy.hpp"
+#include "atpg/strategies/sat_strategy.hpp"
 #include "circuit/circuit_builder.hpp"
+#include "diagnostics/errors.hpp"
 #include "domain/five_valued_logic.hpp"
 #include "fault/fault_generator.hpp"
 #include "parser/parser.hpp"
@@ -16,8 +18,8 @@
 namespace {
 void check(bool condition, const char* message)
 { if (!condition) throw std::runtime_error(message); }
-fatag::Circuit parse(const std::string& text)
-{ std::istringstream in(text); return fatag::CircuitBuilder::build(fatag::parseNetlist(in)); }
+std::string g_source_fwd;
+fatag::Circuit parse(const std::string& text);
 void logic()
 {
     using namespace fatag;
@@ -34,6 +36,9 @@ void logic()
                     LogicPair{Ternary::X, Ternary::Zero}) ==
           std::optional<LogicPair>({Ternary::One, Ternary::Zero}), "partial intersection");
 }
+std::string g_source;
+fatag::Circuit parse(const std::string& text)
+{ g_source = text; std::istringstream in(text); return fatag::CircuitBuilder::build(fatag::parseNetlist(in)); }
 void oracle(const fatag::Circuit& circuit)
 {
     using namespace fatag;
@@ -51,21 +56,25 @@ void oracle(const fatag::Circuit& circuit)
     for (std::size_t f = 0; f < faults.size(); ++f) {
         const bool detectable = std::find(exhaustive.detectedFaults.begin(),
             exhaustive.detectedFaults.end(), f) != exhaustive.detectedFaults.end();
-        for (ATPGAlgorithm algorithm : {ATPGAlgorithm::PODEM,
-                                        ATPGAlgorithm::DAlgorithm, ATPGAlgorithm::FAN}) {
+        for (ATPGAlgorithm algorithm : {ATPGAlgorithm::PODEM, ATPGAlgorithm::DAlgorithm,
+                                        ATPGAlgorithm::FAN, ATPGAlgorithm::SAT}) {
             ATPGConfig config; config.backtrackLimit = 1000000;
-            PODEMStrategy podem; DAlgorithmStrategy d; FANStrategy fan;
+            PODEMStrategy podem; DAlgorithmStrategy d; FANStrategy fan; SATStrategy sat;
             const auto result = algorithm == ATPGAlgorithm::PODEM ?
                 podem.generate(circuit, faults[f], config) :
                 algorithm == ATPGAlgorithm::FAN ?
                 fan.generate(circuit, faults[f], config) :
+                algorithm == ATPGAlgorithm::SAT ?
+                sat.generate(circuit, faults[f], config) :
                 d.generate(circuit, faults[f], config);
             if (result.status != (detectable ? FaultStatus::Detected : FaultStatus::Undetectable)) {
                 std::cerr << "fault " << f << " algorithm " <<
                     (algorithm == ATPGAlgorithm::DAlgorithm ? "D" :
-                     algorithm == ATPGAlgorithm::FAN ? "FAN" : "PODEM") <<
+                     algorithm == ATPGAlgorithm::FAN ? "FAN" :
+                     algorithm == ATPGAlgorithm::SAT ? "SAT" : "PODEM") <<
                     " expected detectable " << detectable << " got status " <<
                     static_cast<int>(result.status) << "\n";
+                std::cerr << "--- circuit ---\n" << g_source << "---------------\n";
                 throw std::runtime_error("ATPG classification disagrees with exhaustive oracle");
             }
             if (detectable) {
@@ -110,6 +119,47 @@ int main(int argc, char* argv[])
                 nets.push_back("n" + std::to_string(gate));
             }
             oracle(parse(source.str()));
+        }
+        // Wider, deeper circuits with reconvergent fanout and several outputs.
+        // The D-frontier and X-path cutoffs only fire on structures like these,
+        // so a redundancy they prove must still agree with exhaustive search.
+        for (int trial = 0; trial < 120; ++trial) {
+            const std::size_t inputs = 4 + random() % 3;   // 4..6 primary inputs
+            const std::size_t gateCount = 5 + random() % 6; // 5..10 gates
+            std::ostringstream source;
+            std::vector<std::string> nets;
+            for (std::size_t i = 0; i < inputs; ++i) {
+                nets.push_back(std::string(1, char('a' + i)));
+                source << "INPUT(" << nets.back() << ")\n";
+            }
+            std::ostringstream body;
+            for (std::size_t gate = 1; gate <= gateCount; ++gate) {
+                const int type = random() % 8;
+                const std::string name = "n" + std::to_string(gate);
+                body << name << " = " << gateTypes[type] << '(';
+                body << nets[random() % nets.size()];
+                if (type < 6) {
+                    const std::size_t extra = 1 + random() % 2; // fan-in 2 or 3
+                    for (std::size_t i = 0; i < extra; ++i)
+                        body << ',' << nets[random() % nets.size()];
+                }
+                body << ")\n";
+                nets.push_back(name);
+            }
+            // Declare the last gate plus a couple of earlier nets as outputs.
+            source << "OUTPUT(n" << gateCount << ")\n";
+            for (std::size_t extra = 0; extra < 2; ++extra) {
+                const std::size_t pick = 1 + random() % gateCount;
+                if (pick != gateCount) source << "OUTPUT(n" << pick << ")\n";
+            }
+            const std::string whole = source.str() + body.str();
+            std::istringstream text(whole);
+            g_source = whole;
+            try {
+                oracle(fatag::CircuitBuilder::build(fatag::parseNetlist(text)));
+            } catch (const fatag::ParseError&) {
+                continue; // A duplicate OUTPUT draw; the next trial covers it.
+            }
         }
         std::ifstream in(argv[1]);
         if (!in) throw std::runtime_error("cannot read c17");

@@ -1,7 +1,8 @@
 """Compare D, PODEM, FAN, and Atalanta on every BENCH file in a directory.
 
-Writes resumable JSON and human-readable Markdown/CSV summaries. FE means
-(detected + proven redundant) / collapsed faults for all three tools.
+Writes resumable JSON and human-readable Markdown/CSV summaries using the
+specification's fault coverage (FC), test coverage (TC), and ATPG
+effectiveness (AE).
 """
 
 import argparse
@@ -13,7 +14,31 @@ import resource
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+
+
+def percentage(numerator, denominator):
+    if denominator == 0:
+        return None
+    value = Decimal(100 * numerator) / Decimal(denominator)
+    return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def coverage(detected, redundant, aborted, collapsed):
+    if detected + redundant + aborted != collapsed:
+        raise ValueError("fault counts are inconsistent")
+    return dict(fc=percentage(detected, collapsed),
+                tc=percentage(detected, collapsed - redundant),
+                ae=percentage(detected + redundant, collapsed))
+
+
+def metric_text(value):
+    return "N/A" if value is None else f"{value:.2f}"
+
+
+def metric_percent(value):
+    return "N/A" if value is None else f"{value:.2f}%"
 
 
 def run(command, timeout):
@@ -47,16 +72,16 @@ def atalanta_result(executable, bench, directory, timeout):
     detected = collapsed - redundant - aborted
     if detected < 0:
         raise ValueError("Atalanta fault counts are inconsistent")
-    fc = field(output, "Fault coverage")
-    if abs(fc - 100.0 * detected / collapsed) > 0.001:
-        raise ValueError("Atalanta FC does not match its fault counts")
+    if collapsed:
+        fc = field(output, "Fault coverage")
+        if abs(fc - 100.0 * detected / collapsed) > 0.001:
+            raise ValueError("Atalanta FC does not match its fault counts")
     total = re.search(r"(?ms)^5\. CPU time\s*\n.*?^\s*Total\s*:\s*([0-9.]+)",
                       output)
     if not total:
         raise ValueError("Atalanta did not report total CPU time")
     return dict(collapsed=collapsed, detected=detected, redundant=redundant,
-                aborted=aborted, fc=fc,
-                fe=100.0 * (detected + redundant) / collapsed,
+                aborted=aborted, **coverage(detected, redundant, aborted, collapsed),
                 cpu_seconds=float(total.group(1)), process_cpu_seconds=process_cpu)
 
 
@@ -73,11 +98,8 @@ def fatag_result(executable, bench, algorithm, directory, time_limit, timeout):
     detected = atpg["detected"]
     redundant = atpg["undetectable"]
     aborted = atpg["aborted"]
-    if detected + redundant + aborted != collapsed:
-        raise ValueError("FaTA-G fault counts are inconsistent")
     return dict(collapsed=collapsed, detected=detected, redundant=redundant,
-                aborted=aborted, fc=100.0 * detected / collapsed,
-                fe=100.0 * (detected + redundant) / collapsed,
+                aborted=aborted, **coverage(detected, redundant, aborted, collapsed),
                 cpu_seconds=atpg["cpu_seconds"], process_cpu_seconds=process_cpu)
 
 
@@ -88,28 +110,39 @@ def save(path, contents):
 
 
 def render(prefix, results):
+    for by_tool in results["benchmarks"].values():
+        for data in by_tool.values():
+            if "collapsed" in data:
+                data.pop("fe", None)
+                data.update(coverage(data["detected"], data["redundant"],
+                                     data["aborted"], data["collapsed"]))
     save(prefix.with_suffix(".json"), json.dumps(results, indent=2) + "\n")
     rows = []
     for name, results_by_tool in results["benchmarks"].items():
         reference = results_by_tool.get("atalanta", {})
-        for algorithm in ("d", "podem", "fan"):
+        for algorithm in ("d", "podem", "fan", "sat"):
             own = results_by_tool.get(algorithm, {})
             row = {"benchmark": name, "algorithm": algorithm}
             for title, data in (("fatag", own), ("atalanta", reference)):
                 for key in ("collapsed", "detected", "redundant", "aborted",
-                            "fc", "fe", "cpu_seconds", "process_cpu_seconds"):
-                    row[f"{title}_{key}"] = data.get(key, "")
+                            "fc", "tc", "ae", "cpu_seconds", "process_cpu_seconds"):
+                    value = data.get(key, "")
+                    row[f"{title}_{key}"] = metric_text(value) if key in (
+                        "fc", "tc", "ae") and value != "" else value
                 row[f"{title}_error"] = data.get("error", "")
             rows.append(row)
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=rows[0].keys())
+    writer = csv.DictWriter(output, fieldnames=rows[0].keys(),
+                            lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
     save(prefix.with_suffix(".csv"), output.getvalue())
 
     lines = ["# FaTA-G versus Atalanta: all ISCAS'85 BENCH files", "",
-             "FE = (detected + proven redundant) / collapsed faults. FaTA-G calls "
-             "this ATPG effectiveness (AE). FC = detected / collapsed faults.", "",
+             "D = detected, U = proven undetectable, A = aborted, T = D + U + A. "
+             "FC = D / T; TC = D / (T - U); AE = (D + U) / T. "
+             "All percentages use two decimal half-up rounding; a zero denominator "
+             "is N/A.", "",
              f"FaTA-G uses a {results['configuration']['backtrack_limit']}-backtrack "
              f"limit per fault and a {results['configuration']['time_limit_seconds']:g}-second "
              "ATPG CPU budget per run; final simulation, compaction, and reporting can "
@@ -119,11 +152,13 @@ def render(prefix, results):
              "CPU columns show whole-process "
              "user + system CPU time measured by the same external timer. "
              "The CSV also retains each tool's internally reported CPU time.", ""]
-    for algorithm, label in (("fan", "FAN"), ("d", "D-algorithm"), ("podem", "PODEM")):
+    for algorithm, label in (("fan", "FAN"), ("podem", "PODEM"),
+                             ("d", "D-algorithm"), ("sat", "SAT")):
         lines += [f"## {label}", "",
-                  "| Benchmark | Faults FaTA-G/Atalanta | FaTA-G FC | Atalanta FC | "
-                  "FaTA-G FE | Atalanta FE | FaTA-G process CPU s | Atalanta process CPU s |",
-                  "|---|---:|---:|---:|---:|---:|---:|---:|"]
+                  "| Benchmark | Faults FaTA-G/Atalanta | FaTA-G D/U/A | Atalanta D/U/A | "
+                  "FaTA-G FC | Atalanta FC | FaTA-G TC | Atalanta TC | "
+                  "FaTA-G AE | Atalanta AE | FaTA-G process CPU s | Atalanta process CPU s |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for name, by_tool in results["benchmarks"].items():
             own = by_tool.get(algorithm, {})
             reference = by_tool.get("atalanta", {})
@@ -131,18 +166,28 @@ def render(prefix, results):
             def value(data, key, suffix="", digits=2):
                 if key not in data:
                     return "pending" if "error" not in data else "error"
+                if key in ("fc", "tc", "ae"):
+                    return metric_percent(data[key])
                 return f"{data[key]:.{digits}f}{suffix}"
 
             faults = f"{own.get('collapsed', '—')}/{reference.get('collapsed', '—')}"
-            lines.append("| {} | {} | {} | {} | {} | {} | {} | {} |".format(
-                name, faults, value(own, "fc", "%"), value(reference, "fc", "%", 3),
-                value(own, "fe", "%"), value(reference, "fe", "%"),
+            def counts(data):
+                if "collapsed" not in data:
+                    return "error" if "error" in data else "pending"
+                return "/".join(str(data[key]) for key in
+                                ("detected", "redundant", "aborted"))
+
+            lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+                name, faults, counts(own), counts(reference),
+                value(own, "fc", "%"), value(reference, "fc", "%"),
+                value(own, "tc", "%"), value(reference, "tc", "%"),
+                value(own, "ae", "%"), value(reference, "ae", "%"),
                 value(own, "process_cpu_seconds", digits=3),
                 value(reference, "process_cpu_seconds", digits=3)))
         lines.append("")
     mismatches = [name for name, by_tool in results["benchmarks"].items()
                   if all(tool in by_tool and "collapsed" in by_tool[tool]
-                         for tool in ("atalanta", "d", "podem", "fan"))
+                         for tool in ("atalanta", "d", "podem", "fan", "sat"))
                   and (by_tool["atalanta"]["collapsed"] != by_tool["d"]["collapsed"]
                        or by_tool["d"]["collapsed"] != by_tool["podem"]["collapsed"]
                        or by_tool["d"]["collapsed"] != by_tool["fan"]["collapsed"])]
@@ -168,6 +213,8 @@ def main():
                         default=Path("reports/all_benchmarks_atpg_comparison"))
     parser.add_argument("--time-limit", type=float, default=60)
     parser.add_argument("--atalanta-timeout", type=float, default=1800)
+    parser.add_argument("--rerun", action="store_true",
+                        help="discard cached measurements and run every tool again")
     args = parser.parse_args()
     fatag, atalanta = args.fatag.resolve(), args.atalanta.resolve()
     benches = sorted(args.benchmarks.resolve().glob("*.bench"))
@@ -187,11 +234,13 @@ def main():
             parser.error("existing comparison has different settings; choose another --output")
     else:
         results = {"configuration": metadata, "benchmarks": {}}
+    if args.rerun:
+        results["benchmarks"] = {}
     for bench in benches:
         by_tool = results["benchmarks"].setdefault(bench.stem, {})
         with tempfile.TemporaryDirectory(prefix=f"fatag-compare-{bench.stem}-") as temporary:
             directory = Path(temporary)
-            for tool in ("atalanta", "d", "podem", "fan"):
+            for tool in ("atalanta", "d", "podem", "fan", "sat"):
                 if "collapsed" in by_tool.get(tool, {}):
                     continue
                 print(f"{bench.stem}: running {tool}", flush=True)
@@ -203,8 +252,10 @@ def main():
                         by_tool[tool] = fatag_result(
                             fatag, bench, tool, directory, args.time_limit,
                             args.time_limit * 4 + 30)
-                    print(f"{bench.stem}: {tool} FC {by_tool[tool]['fc']:.2f}% "
-                          f"FE {by_tool[tool]['fe']:.2f}% "
+                    print(f"{bench.stem}: {tool} "
+                          f"FC {metric_percent(by_tool[tool]['fc'])} "
+                          f"TC {metric_percent(by_tool[tool]['tc'])} "
+                          f"AE {metric_percent(by_tool[tool]['ae'])} "
                           f"CPU {by_tool[tool]['cpu_seconds']:.3f}s", flush=True)
                 except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
                     by_tool[tool] = {"error": str(error)}

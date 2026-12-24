@@ -62,7 +62,8 @@ void JsonReporter::write(std::ostream& out, const ReportData& data)
         << ", \"evaluated_list\": " << quote(data.config.collapseNone ? "uncollapsed" : "collapsed")
         << "},\n  \"atpg\": {\"algorithm\": " << quote(data.faultsimOnly ? "fault simulation" :
             data.config.algorithm == ATPGAlgorithm::PODEM ? "PODEM" :
-            data.config.algorithm == ATPGAlgorithm::FAN ? "FAN" : "D-algorithm")
+            data.config.algorithm == ATPGAlgorithm::FAN ? "FAN" :
+               data.config.algorithm == ATPGAlgorithm::SAT ? "SAT" : "D-algorithm")
         << ", \"seed\": " << data.config.seed
         << ", \"fault_order\": " << quote(data.config.faultOrder == FaultOrder::Automatic ?
             "auto" : data.config.faultOrder == FaultOrder::OutputFirst ?
@@ -74,6 +75,7 @@ void JsonReporter::write(std::ostream& out, const ReportData& data)
         << ", \"detected\": " << c.detected << ", \"undetectable\": " << c.undetectable
         << ", \"aborted\": " << c.aborted << ", \"cpu_seconds\": " << run.cpuSeconds
         << ", \"decisions\": " << run.decisions << ", \"backtracks\": " << run.backtracks
+        << ", \"budget_exhausted\": " << (run.budgetExhausted ? "true" : "false")
         << "},\n  \"coverage\": {\"fc\": "; percentage(out, c.fc);
     out << ", \"tc\": "; percentage(out, c.tc);
     out << ", \"ae\": "; percentage(out, c.ae);
@@ -121,6 +123,7 @@ void JsonReporter::write(std::ostream& out, const ReportData& data)
                 "Detected" : search.status == FaultStatus::Undetectable ? "Undetectable" : "Aborted")
                 << ", \"decisions\": " << search.decisions
                 << ", \"backtracks\": " << search.backtracks
+                << ", \"sat_conflicts\": " << search.satConflicts
                 << ", \"termination_reason\": " << quote(search.reason)
                 << ", \"frontier_choice_counts\": [";
             bool firstChoice = true;

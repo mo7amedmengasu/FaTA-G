@@ -38,10 +38,15 @@ target_include_directories(fata-g-fault-collapser PUBLIC src)
 add_library(fata-g-atpg STATIC
     src/atpg/atpg_engine.cpp
     src/atpg/implication.cpp
+    src/atpg/incremental_implication.cpp
     src/atpg/pattern_compactor.cpp
     src/atpg/strategies/search.cpp
     src/atpg/strategies/podem_strategy.cpp
     src/atpg/strategies/fan_strategy.cpp
+    src/atpg/fan/engine.cpp
+    src/atpg/strategies/sat_strategy.cpp
+    src/atpg/sat/solver.cpp
+    src/atpg/sat/miter.cpp
     src/atpg/strategies/d_algorithm_strategy.cpp)
 target_include_directories(fata-g-atpg PUBLIC src)
 target_link_libraries(fata-g-atpg PUBLIC fata-g-fault-simulator)
@@ -134,6 +139,18 @@ if(BUILD_TESTING)
     add_test(NAME atpg_reporting COMMAND "${FATAG_REFERENCE_PYTHON}"
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_atpg_reporting.py"
         "$<TARGET_FILE:fata-g>" "${c17_bench}")
+    # The JSON companion must match schema/fatag-report.schema.json and agree
+    # with every section 8.2 line of the text report it was produced with.
+    add_test(NAME report_schema COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_report_json.py"
+        "$<TARGET_FILE:fata-g>" "${c17_bench}")
+    add_test(NAME report_schema_collapse_none COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_report_json.py"
+        "$<TARGET_FILE:fata-g>" "${c432_bench}" --collapse none --no-drop)
+    add_test(NAME report_schema_sat COMMAND "${FATAG_REFERENCE_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_report_json.py"
+        "$<TARGET_FILE:fata-g>" "${c432_bench}" --algorithm sat)
+
     add_test(NAME d_atpg_c432 COMMAND "${FATAG_REFERENCE_PYTHON}"
         "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_d_atpg_c432.py"
         "$<TARGET_FILE:fata-g>" "${c432_bench}")
