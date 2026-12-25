@@ -80,3 +80,9 @@ Thumbs.db
 # specification section 10. Remove this rule, or add an exception such as
 # "!/report/FaTA-G-report.pdf", before committing that document.
 *.pdf
+
+# Desktop application build output and dependencies
+/desktop_app/node_modules/
+/desktop_app/out/
+/desktop_app/dist/
+*.tsbuildinfo

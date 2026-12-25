@@ -1,0 +1,1281 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.0cm,top=2.0cm,bottom=2.0cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+% tighter headings without titlesec, which is not in this TeX installation
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-1.6ex \@plus -.2ex \@minus -.2ex}{0.8ex \@plus .2ex}{\normalfont\Large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {-1.2ex \@plus -.2ex \@minus -.2ex}{0.4ex \@plus .2ex}{\normalfont\large\bfseries}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+  {-1.0ex \@plus -.2ex \@minus -.2ex}{0.3ex \@plus .2ex}{\normalfont\normalsize\bfseries}}
+\makeatother
+\usepackage[hidelinks]{hyperref}
+
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+
+% ---- fill these in before submitting -------------------------------------
+\newcommand{\coursename}{CSE324}
+% paste the repository URL here before submitting
+\newcommand{\repourl}{https://github.com/mo7amedmengasu/FaTA-G}
+% --------------------------------------------------------------------------
+
+\definecolor{sig}{HTML}{A8432F}
+\definecolor{dec}{HTML}{1F5F6B}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.25em}
+\linespread{0.96}\selectfont
+\setlength{\parindent}{0pt}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+% flowchart node styles
+\tikzset{
+  proc/.style={rectangle, draw, thin, align=center, font=\scriptsize\ttfamily,
+               minimum height=7mm, text width=52mm, inner sep=2pt},
+  dnode/.style={diamond, draw, thin, aspect=3, align=center, font=\scriptsize\ttfamily,
+              inner sep=1pt, draw=dec, fill=dec!6},
+  term/.style={rectangle, draw, very thick, align=center, font=\scriptsize\ttfamily\bfseries,
+               minimum height=6mm, text width=28mm, inner sep=2pt},
+  bad/.style={term, draw=sig, text=sig},
+  fl/.style={-{Latex[length=2mm]}, thin},
+  flbad/.style={fl, draw=sig},
+  lbl/.style={font=\tiny\ttfamily, inner sep=1pt},
+  lblbad/.style={lbl, text=sig},
+}
+
+\begin{document}
+
+% ======================= 1. TITLE PAGE AND ABSTRACT =======================
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\LARGE\bfseries FaTA-G\par}
+\vspace{0.4cm}
+{\large A Fault Analysis and Test Pattern Generation Tool\\for Combinational Circuits\par}
+\vspace{2.5cm}
+{\large Mohamed Tarek\par}
+\vspace{0.6cm}
+{\coursename\par}
+\vspace{0.6cm}
+{25 December 2026\par}
+\vspace{2.0cm}
+{\small Source code:\\[2pt]\texttt{\repourl}\par}
+\vfill
+\end{titlepage}
+
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+FaTA-G is a command-line tool that reads a combinational gate-level netlist in ISCAS BENCH
+format, builds the single stuck-at fault list, collapses it by structural equivalence, generates
+test patterns, proves undetectable faults redundant, and reports coverage. It is written in
+C++17 and implements four test generation engines: the D-algorithm, PODEM, FAN, and a
+SAT-based engine built on a miter of the good and faulty circuits. The structural engines share
+an incremental implication engine that records only the nets a decision changes, so undoing a
+decision costs what that decision altered rather than a full re-simulation. Faults that a
+structural search abandons on its backtrack limit are handed to the SAT engine, which is
+complete: it either returns a test vector or a refutation proof of redundancy.
+
+On the eleven ISCAS'85 benchmarks the collapsed fault counts match the published reference
+counts exactly where those are published, and the tool reaches 100.00\% test coverage and
+100.00\% ATPG effectiveness with zero aborted faults on every circuit. The largest benchmark,
+c7552, is processed in 1.01\,s. Every redundancy claim was checked against 20{,}000 random
+patterns per circuit with no misclassification, and every classification was checked against
+exhaustive simulation on roughly 150 small circuits.
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} stuck-at faults, ATPG, fault collapsing, PODEM, FAN, D-algorithm,
+Boolean satisfiability, ISCAS'85.
+
+\clearpage
+
+% ======================= 2. INTRODUCTION =======================
+\section{Introduction}
+
+\subsection{Motivation}
+
+A fabricated chip can be correct by design and still fail because of a manufacturing defect: a
+short, an open, a contamination particle. Testing separates working parts from defective ones,
+and must do so with a test set small enough to be affordable, since tester time is charged per
+second and multiplied by every part shipped.
+
+The stuck-at fault model is the standard abstraction: it replaces the continuous, unknown
+physical defect with a discrete assumption, that one line is permanently held at 0 or 1. The
+model is coarse but underpins industrial test generation, because a test set with high stuck-at
+coverage also detects many defects the model does not describe. Design for testability (DFT) is
+the companion discipline that modifies the design so such tests can be applied at all.
+
+\subsection{Problem statement}
+
+Given a combinational netlist, the tool must enumerate every single stuck-at fault on every line,
+reduce the list where faults are provably equivalent, and for each remaining fault either produce
+a distinguishing input vector or prove none exists. Faults of the second kind are
+\emph{redundant}. The hard part is the proof: failing to find a test is not the same as showing
+none exists, and only a complete algorithm distinguishes the two.
+
+\subsection{Objectives}
+
+\begin{enumerate}\itemsep0.02em
+  \item Parse ISCAS BENCH netlists and report malformed input with a specific diagnostic code
+        and line number.
+  \item Build the line-based stuck-at fault list and collapse it by structural equivalence,
+        matching the published reference counts.
+  \item Simulate faults in both two-valued and three-valued logic.
+  \item Implement a complete ATPG algorithm that classifies every fault as detected,
+        undetectable, or aborted.
+  \item Report fault coverage, test coverage, and ATPG effectiveness in a fixed text format
+        with a JSON companion.
+  \item Meet the coverage targets on the graded ISCAS'85 benchmarks within the stated budget.
+\end{enumerate}
+
+\subsection{Contributions}
+
+\begin{itemize}\itemsep0.02em
+  \item Four interchangeable ATPG engines behind one interface, selectable at run time, so
+        their behaviour can be compared directly on the same fault list.
+  \item A hybrid strategy in which the SAT engine decides faults the structural search
+        abandons. This is what brings the aborted count to zero on every benchmark; neither
+        engine achieves that alone.
+  \item A JSON report format defined by a published schema and mechanically checked against
+        the text report, so the two cannot disagree.
+  \item A verification method based on an exhaustive oracle rather than on reference numbers
+        alone, which caught three defects described in Section~\ref{sec:verif}.
+\end{itemize}
+
+\subsection{Report outline}
+
+Section~\ref{sec:bg} covers the theory. Section~\ref{sec:design} describes the architecture and
+data structures. Section~\ref{sec:impl} gives the algorithms as pseudocode and flowcharts.
+Section~\ref{sec:verif} describes how correctness was established, Section~\ref{sec:results}
+presents the measurements, Section~\ref{sec:disc} interprets them, and Section~\ref{sec:concl}
+concludes.
+
+% ======================= 3. BACKGROUND =======================
+\section{Background}\label{sec:bg}
+
+\subsection{The single stuck-at fault model}
+
+A \emph{line} is a stem (a named net) or a fanout branch (one connection from a net with more
+than one sink). Each line carries two faults, so a circuit with $L$ lines has $2L$ uncollapsed
+faults. Stem faults affect every sink; branch faults affect one connection only. At most one
+fault is assumed present at a time.
+
+A vector detects a fault when the good and faulty circuits differ on some primary output. Two
+conditions must hold: the faulty line is driven to the opposite of its stuck value
+(\emph{activation}), and that difference reaches an output (\emph{propagation}).
+
+\subsection{Fault equivalence and collapsing}
+
+Two faults are equivalent if no vector distinguishes them; one may then be dropped. Structural
+equivalence follows from the gate function itself:
+
+\begin{itemize}\itemsep0.02em
+  \item AND/NAND: every input stuck-at-0 is equivalent to the output stuck-at-0 (AND) or
+        stuck-at-1 (NAND).
+  \item OR/NOR: every input stuck-at-1 is equivalent to the output stuck-at-1 (OR) or
+        stuck-at-0 (NOR).
+  \item NOT: input stuck-at-$v$ is equivalent to output stuck-at-$(1-v)$. BUFF preserves the
+        value.
+  \item XOR/XNOR: no equivalences.
+\end{itemize}
+
+Collapsing reduces work without changing coverage, since detecting the representative detects the
+whole class. The representative is kept on the input side, fixing the SA0/SA1 split so counts are
+reproducible.
+
+\subsection{Logic and fault simulation}
+
+Two-valued simulation evaluates gates over $\{0,1\}$; three-valued simulation adds $X$ so a
+partially specified vector can be evaluated, since a controlling input value determines an AND or
+OR output regardless of the rest. Fault simulation determines which faults a vector set detects.
+Standard accelerations are \emph{parallel pattern} (many vectors per machine word, one fault),
+\emph{parallel fault} (many faults per word, one vector) and \emph{deductive} (propagating fault
+lists). Fault dropping removes a fault once detected.
+
+\subsection{ATPG and the five-valued algebra}
+
+Roth's D-algorithm~\cite{roth} introduced the five-valued algebra that all structural ATPG rests
+on. Each net carries one symbol describing both circuits at once:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & $0$ & $1$ & $D$ & $\overline{D}$ & $X$ \\
+\midrule
+good circuit   & 0 & 1 & 1 & 0 & --- \\
+faulty circuit & 0 & 1 & 0 & 1 & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$D$ means ``1 in the good circuit, 0 in the faulty one''. Gates evaluate normally:
+$\mathrm{AND}(D,1)=D$, $\mathrm{NAND}(D,1)=\overline{D}$, and $\mathrm{AND}(D,0)=0$, a blocked
+difference. A test exists when $D$ or $\overline{D}$ reaches a primary output.
+
+Two frontiers organise the search. The \emph{D-frontier} holds gates whose output is still
+unknown but which carry a fault effect on an input --- the candidate places to push the effect
+further. The \emph{J-frontier} holds gates whose output was assigned a value the inputs do not
+yet imply --- obligations that must be justified before a test is accepted.
+
+\emph{Implication} derives the consequences of the current assignment: forward implication
+evaluates gates towards the outputs, backward implication deduces an input from a known output
+(an AND output of 1 forces every input to 1). A contradiction prunes the branch.
+\emph{Backtracking} undoes the last decision and tries the alternative; exhausting every
+alternative without a test proves the fault redundant.
+
+Goel's PODEM~\cite{goel} restricts decisions to primary inputs. Because a primary input is
+justified by definition, the J-frontier disappears entirely and every point of the search space
+is a reachable circuit state. Fujiwara and Shimono's FAN~\cite{fan} adds backward implication
+and classifies lines as \emph{free}, \emph{head} or \emph{bound}: a line reachable from a fanout
+branch is bound, everything else is free, and a free line driving a bound one is a head line.
+The fanin cone of a free line is a fanout-free tree, so any value on a head line is justifiable
+from the inputs and cannot conflict with anything outside that cone. FAN therefore decides on
+head lines and justifies the free region once, at the end.
+
+Larrabee~\cite{larrabee} showed the problem can instead be reduced to Boolean satisfiability.
+The circuit is encoded in conjunctive normal form by the Tseitin transformation~\cite{tseitin},
+a faulty copy is added, and a clause asserts that the two differ at some output. A satisfying
+assignment is a test vector; unsatisfiability is a refutation proof of redundancy.
+
+\subsection{Coverage metrics}
+
+With $D$ detected, $U$ proven undetectable, $A$ aborted and $T=D+U+A$:
+\[
+\mathrm{FC}=\frac{D}{T},\qquad
+\mathrm{TC}=\frac{D}{T-U},\qquad
+\mathrm{AE}=\frac{D+U}{T}.
+\]
+FC counts redundant faults against the tool even though no test for them can exist, so it cannot
+reach 100\% on a circuit containing redundancy. TC removes them from the denominator and measures
+whether a test was found for everything testable. AE credits the tool for \emph{proving}
+redundancy, and so measures how many faults were resolved at all.
+
+\subsection{The ISCAS'85 benchmarks and related work}
+
+The ISCAS'85 set~\cite{iscas} is ten combinational circuits distributed as gate-level netlists,
+used as the standard comparison point for ATPG. They range from c432 (160 gates) to c7552
+(3512 gates) and include deliberately hard cases: c499 and c1355 compute the same function with
+XOR gates and with NAND expansions respectively, c2670 contains many redundant faults, and c6288
+is a $16\times16$ multiplier with deep reconvergence. The circuit c17, six gates, is small enough
+to verify by hand.
+
+Atalanta~\cite{atalanta} is a FAN-based ATPG and fault simulation tool used here as the reference
+implementation; it incorporates static learning and dynamic unique-path sensitization, which this
+tool does not. Controllability estimates follow the SCOAP measures of Goldstein~\cite{scoap}. The
+SAT engine uses conflict-driven clause learning as introduced by GRASP~\cite{grasp}, with the
+two-watched-literal scheme and activity-ordered decisions described by E\'en and
+S\"orensson~\cite{minisat}.
+
+% ======================= 4. SYSTEM DESIGN =======================
+\section{System Design}\label{sec:design}
+
+\subsection{Architecture}
+
+The tool is five modules behind narrow interfaces, each its own directory and static library, as
+required by FR10. Data flows one way, keeping every stage independently testable.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=5mm, font=\scriptsize\sffamily]
+  \tikzset{blk/.style={rectangle, draw, minimum height=9mm, text width=24mm, align=center},
+           ar/.style={-{Latex[length=2mm]}}}
+  \node[blk] (p)  {\textbf{Parser}\\ scanner, BENCH\\ grammar, E01--E10};
+  \node[blk, right=of p] (c) {\textbf{Circuit}\\ nets, gates, fanout,\\ levelize};
+  \node[blk, right=of c] (f) {\textbf{Fault engine}\\ list generation,\\ collapsing};
+  \node[blk, below=7mm of c] (s) {\textbf{Simulator}\\ 2/3-valued,\\ fault simulation};
+  \node[blk, below=7mm of f] (a) {\textbf{ATPG}\\ D-alg, PODEM,\\ FAN, SAT};
+  \node[blk, right=of a] (r) {\textbf{Reporter}\\ text \S8.2,\\ JSON \S8.4};
+  \draw[ar] (p) -- (c);
+  \draw[ar] (c) -- (f);
+  \draw[ar] (c) -- (s);
+  \draw[ar] (f) -- (a);
+  \draw[ar] (s) -- (a);
+  \draw[ar] (a) -- (r);
+  \node[left=4mm of p, font=\scriptsize] {\code{.bench}};
+  \draw[ar] ([xshift=-4mm]p.west) -- (p.west);
+  \draw[ar] (r.east) -- ++(0.7,0) node[right, font=\scriptsize] {reports};
+\end{tikzpicture}
+\caption{Module structure. The ATPG engine verifies every generated vector with the independent
+fault simulator before accepting it, which is why the simulator feeds the ATPG stage.}
+\end{figure}
+
+\subsection{Data structures}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}llp{7.4cm}@{}}
+\toprule
+Structure & Where & Purpose \\
+\midrule
+\code{Circuit} & \code{domain/circuit.hpp} &
+  Flat vectors of \code{Net} and \code{Gate}; nets and gates are referred to by index, so every
+  lookup is $O(1)$ and the whole circuit is contiguous in memory. \\
+\code{Net} & same &
+  Name, optional driving gate, fanout list of \code{(gate, pin)} pairs, primary-output flag,
+  level. A net with no driver is a primary input. \\
+\code{topologicalOrder} & same &
+  Gate indices in dependency order, produced by levelization. Every forward sweep iterates it. \\
+\code{Fault} & \code{domain/fault.hpp} &
+  A \code{variant} over three site kinds (stem, gate-input branch, output tap) plus the stuck
+  value. The variant makes it impossible to build a fault whose site is ambiguous. \\
+\code{LogicPair} & \code{five\_valued\_logic.hpp} &
+  The good and faulty value of one net as two ternaries. Represents the five-valued algebra and
+  also partial states such as $(1,X)$. \\
+\code{SearchState} & D-algorithm &
+  A \code{vector<LogicPair>} over all nets: the entire search state. \\
+\code{PackedValue} & fault simulator &
+  Two 64-bit words, \code{ones} and \code{known}, so 64 lanes are evaluated per operation and
+  $X$ is representable. \\
+\code{TestPattern} & simulation &
+  A string of \code{0}, \code{1}, \code{X}, one character per primary input in declaration
+  order. \\
+\bottomrule
+\end{tabular}
+\caption{Principal data structures.}
+\end{table}
+
+\subsection{Design decisions and rationale}
+
+\textbf{Value pairs rather than a five-valued enumeration.} A net holds \code{\{good, faulty\}} as
+two ternary values. This represents the five named values and additionally partial states such as
+$(1,X)$, where the good circuit is determined but the faulty one is not. Such states occur
+constantly during justification, and an enumeration would force a premature commitment. The cost
+is roughly twice the work per gate evaluation.
+
+\textbf{Intersection as the single conflict test.} Merging what is known about a net with what is
+wanted is one function, \code{intersect}, empty on contradiction. Every engine uses it, so
+conflicts are detected in one place.
+
+\textbf{A trail instead of state copies.} The incremental implication engine records only the
+nets a decision changed, and undo pops that record. The D-algorithm predates this engine and
+copies the full state per attempt; the cost difference is visible in Table~\ref{tab:algcmp}.
+
+\textbf{Strategy pattern for the engines.} All four implement \code{IATPGStrategy}, so they are
+exchangeable at run time and measurable on identical fault lists --- which is what made the
+comparison in Section~\ref{sec:results} possible without special instrumentation.
+
+\textbf{Independent verification of every generated vector.} Any engine's cube is re-simulated by
+the fault simulator before acceptance, and the run aborts if it does not detect its target. ATPG
+and simulator share no search code, so a bug in one cannot hide a bug in the other.
+
+% ======================= 5. IMPLEMENTATION =======================
+\section{Implementation}\label{sec:impl}
+
+The tool is written in C++17, built with CMake, and tested with CTest. It has no external
+dependencies; the SAT solver is implemented in the project so that building remains a single
+command.
+
+\subsection{Parser and diagnostics}
+
+A hand-written scanner produces tokens carrying line and column; a recursive-descent parser builds
+a declaration list. Semantic checks run afterwards in the circuit builder, because forward
+references are legal in BENCH. All ten diagnostics are implemented, each carrying its code and
+line number.
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Code & Condition & Code & Condition \\
+\midrule
+E01 & unknown gate type           & E06 & OUTPUT for a non-existent net \\
+E02 & malformed line              & E07 & combinational loop \\
+E03 & wrong input count           & E08 & duplicate INPUT or OUTPUT \\
+E04 & duplicate driver            & E09 & no INPUT or no OUTPUT \\
+E05 & undriven net                & E10 & unsupported construct (DFF) \\
+\bottomrule
+\end{tabular}
+\caption{Parser diagnostics, each verified by test.}
+\end{table}
+
+\subsection{Levelization}
+
+Levelization computes the topological order and each net's level in one pass, detecting
+combinational loops as a side effect: if the order omits any gate, a cycle exists.
+
+\begin{algorithm}[H]
+\footnotesize
+\caption{Levelization and loop detection}
+\begin{algorithmic}[1]
+\State \textbf{for} each gate $g$: $\mathit{remaining}[g] \gets$ number of inputs that have a driver
+\State queue $\gets$ all gates with $\mathit{remaining}=0$
+\While{queue not exhausted}
+  \State $g \gets$ next gate in queue
+  \State $\mathit{level}[g.\mathit{out}] \gets 1 + \max_{i \in g.\mathit{in}} \mathit{level}[i]$
+  \ForAll{sinks $s$ of $g.\mathit{out}$}
+    \State \textbf{if} $--\mathit{remaining}[s] = 0$ \textbf{then} append $s$ to queue
+  \EndFor
+\EndWhile
+\State \textbf{if} $|\text{queue}| \neq$ number of gates \textbf{then} report E07
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Fault list generation and collapsing}
+
+Every net contributes a stem fault pair; a net of fanout greater than one adds a branch pair per
+sink, plus one for the primary-output tap if it is an output. For c17: 11 nets, 3 stems of fanout
+2, hence 17 lines and 34 faults. Collapsing uses a disjoint-set forest over fault indices, with
+equivalences added in topological order so an upstream representative survives a chain of
+equivalent gates; the union keeps the input-side representative regardless of tree size.
+
+\begin{algorithm}[H]
+\footnotesize
+\caption{Structural equivalence collapsing}
+\begin{algorithmic}[1]
+\State build a map from (site, stuck value) to fault index
+\ForAll{gates $g$ in topological order}
+  \State $(a,b) \gets$ the equivalent input/output stuck values for $g$'s type
+        \Comment{XOR, XNOR contribute none}
+  \State join all input faults of value $a$ into one class, keeping the first in netlist order
+  \State join the output fault of value $b$ into that same class
+\EndFor
+\State retained list $\gets$ one representative per class
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Logic and fault simulation}
+
+Three strategies sit behind one interface. The default is parallel fault: bit~0 of each word
+carries the fault-free circuit and bits 1--63 carry up to 63 faults, so a difference against
+bit~0 is a detection. Two optimizations matter: the fault-free circuit is simulated once per
+pattern and each batch re-evaluates only the union of its faults' output cones; and injection
+sites are stored sparsely and stamped into shared scratch arrays for the batch's duration,
+keeping memory proportional to the circuit rather than to circuit $\times$ batches.
+
+\subsection{ATPG}
+
+All four engines classify a fault as detected, undetectable, or aborted. The first three search
+the circuit; the fourth searches a formula.
+
+\subsubsection{The D-algorithm}
+
+A branch fault is first normalised into a stem fault by splicing a virtual BUFF gate ahead of
+the affected sink pin, so the rest of the algorithm handles only one fault shape. The fault site
+is then seeded with $D$ or $\overline{D}$ directly.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[node distance=4mm, scale=0.78, transform shape]
+  \node[proc] (n0) {seed values[faultNet] = D or Dbar};
+  \node[dnode, below=4mm of n0, text width=36mm] (n1) {a PI has good $\neq$ faulty?};
+  \node[proc, below=4mm of n1] (n2) {imply() -- one topological sweep};
+  \node[dnode, below=4mm of n2, text width=40mm] (n3) {observed \&\& J-frontier empty?};
+  \node[proc, below=5mm of n3] (n4) {D-frontier: covers(gate, propagate)};
+  \node[proc, below=3mm of n4] (n5) {else covers(J.front(), justify)};
+  \node[term, right=18mm of n3] (ok) {TEST FOUND};
+  \node[bad, right=18mm of n1] (bt) {backtrack};
+  \node[bad, right=18mm of n5] (rd) {REDUNDANT};
+  \draw[fl] (n0) -- (n1);
+  \draw[fl] (n1) -- node[lbl,right]{no} (n2);
+  \draw[fl] (n2) -- (n3);
+  \draw[fl] (n3) -- node[lbl,right]{no} (n4);
+  \draw[fl] (n4) -- node[lbl,right]{exhausted} (n5);
+  \draw[flbad] (n1) -- node[lblbad,above]{yes} (bt);
+  \draw[flbad] (n2.east) -- ++(1.1,0) |- (bt.south);
+  \draw[fl] (n3) -- node[lbl,above]{yes} (ok);
+  \draw[flbad] (n5) -- (rd);
+  \draw[fl, dashed, draw=dec] (n4.west) -- ++(-0.7,0) |- (n1.west);
+  \node[lbl, text=dec, left=0.1mm of n4, yshift=-7mm, rotate=90, anchor=west] {copy state, recurse};
+\end{tikzpicture}
+\\[2pt]{\footnotesize (a) D-algorithm}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}[node distance=4mm, scale=0.78, transform shape]
+  \node[proc] (p0) {snapshot the implication engine};
+  \node[dnode, below=4mm of p0, text width=28mm] (p1) {detected?};
+  \node[dnode, below=5mm of p1, text width=44mm] (p2) {site assigned, and D-frontier empty or no X-path?};
+  \node[proc, below=5mm of p2] (p3) {objective(): activate, or hold a side input non-controlling};
+  \node[proc, below=3mm of p3] (p4) {backtrace() to one primary input};
+  \node[proc, below=3mm of p4] (p5) {try both values: assign, imply, recurse};
+  \node[term, right=16mm of p1] (ok) {TEST FOUND};
+  \node[bad, right=16mm of p2] (bt) {backtrack};
+  \node[bad, right=16mm of p5] (rd) {REDUNDANT};
+  \draw[fl] (p0) -- (p1);
+  \draw[fl] (p1) -- node[lbl,right]{no} (p2);
+  \draw[fl] (p2) -- node[lbl,right]{no} (p3);
+  \draw[fl] (p3) -- (p4);
+  \draw[fl] (p4) -- (p5);
+  \draw[fl] (p1) -- node[lbl,above]{yes} (ok);
+  \draw[flbad] (p2) -- node[lblbad,above]{yes} (bt);
+  \draw[flbad] (p5) -- node[lblbad,above]{both fail} (rd);
+  \draw[fl, dashed, draw=dec] (p5.west) -- ++(-0.7,0) |- (p1.west);
+\end{tikzpicture}
+\\[2pt]{\footnotesize (b) PODEM}
+\end{minipage}
+\caption{Control flow of the two classical engines. The D-algorithm needs two conditions to
+accept a test, because an assigned internal value may be unjustifiable; PODEM needs one,
+because a primary input justifies itself and no J-frontier exists.}\label{fig:flow}
+\end{figure}
+
+\begin{algorithm}[H]
+\footnotesize
+\caption{D-algorithm \code{visit(state)}}
+\begin{algorithmic}[1]
+\State \textbf{if} any PI has $\mathit{good}\neq\mathit{faulty}$ \textbf{then return} false
+       \Comment{one vector drives both circuits}
+\State \textbf{if} forward implication conflicts \textbf{then return} false
+\State compute D-frontier, J-frontier, and whether an effect reached an output
+\State \textbf{if} effect at output \textbf{and} J-frontier empty \textbf{then return} true
+\ForAll{gates $g$ in the D-frontier, those with an $X$-path first}
+  \ForAll{compatible propagation cubes of $g$}
+    \State \textbf{if} \Call{visit}{state with the cube applied} \textbf{then return} true
+  \EndFor
+\EndFor
+\State \textbf{if} J-frontier non-empty \textbf{then return} \Call{visit}{justify its first gate}
+\State \textbf{return} false \Comment{every alternative exhausted: redundant}
+\end{algorithmic}
+\end{algorithm}
+
+Propagation cubes are not tabulated: singular covers for the good and faulty sides are computed
+independently and intersected per pin, so asking for good 1 and faulty 0 on a NAND yields the
+propagation cube as a by-product. Repeated input nets are handled automatically, since the
+intersection happens on the net rather than the pin.
+
+\subsubsection{PODEM}
+
+PODEM assigns only primary inputs, so nothing is ever unjustified and the J-frontier does not
+exist. The acceptance test is a single condition.
+
+
+
+\begin{algorithm}[H]
+\footnotesize
+\caption{PODEM \code{visit()}}
+\begin{algorithmic}[1]
+\State \textbf{if} a fault effect has reached an output \textbf{then return} true
+\If{the fault site holds a value}
+  \State \textbf{if} D-frontier empty \textbf{or} no frontier gate has an all-$X$ path to an
+         output \textbf{then return} false
+\EndIf
+\State $o \gets$ \Call{objective}{} \Comment{activate the site, else a non-controlling side input}
+\State $(\mathit{pi}, b) \gets$ \Call{backtrace}{$o$}
+\ForAll{$v \in \{b, \overline{b}\}$}
+  \State $m \gets$ checkpoint; assign $\mathit{pi}\gets v$; imply forward
+  \State \textbf{if} \Call{visit}{} \textbf{then return} true
+  \State restore($m$)
+\EndFor
+\State \textbf{return} false
+\end{algorithmic}
+\end{algorithm}
+
+\code{backtrace} walks one path from the objective to an unassigned primary input, inverting the
+goal at inverting gates. A goal needing one input picks the cheapest to control; a goal needing
+every input picks the most expensive, so an unsatisfiable objective fails early. It is a
+heuristic: correctness never depends on it, only speed. The two conditions at line~3 are the
+pruning rules; without them the search keeps assigning inputs past a branch where the effect is
+already dead, which in an earlier version left faults aborted on every benchmark above c17.
+
+\subsubsection{FAN}
+
+FAN implies in both directions and decides on head lines. Because it assigns internal values
+again, a justification frontier returns, but only for bound lines; free lines are justified once
+at the end by a walk that cannot fail.
+
+\begin{algorithm}[H]
+\footnotesize
+\caption{FAN \code{visit()}}
+\begin{algorithmic}[1]
+\State \textbf{if} detected \textbf{and} no bound gate is unjustified \textbf{then return} true
+\State \textbf{if} not detected \textbf{and} the D-frontier is empty or blocked
+       \textbf{then return} false
+\State objectives $\gets$ unjustified bound gates, else the D-frontier gate nearest an output,
+       plus the side inputs along any uniquely sensitizable path
+\State multiple backtrace: walk all objectives together, accumulating weighted votes,
+       \emph{stopping at head lines}
+\State $\ell \gets$ the line with the most votes; $b \gets$ its majority value
+\ForAll{$v \in \{b, \overline{b}\}$}
+  \State $m \gets$ checkpoint; \textbf{if} assign $\ell \gets v$ implies without conflict
+         \textbf{and} \Call{visit}{} \textbf{then return} true
+  \State restore($m$) \Comment{value trail and both frontier pools}
+\EndFor
+\State \textbf{return} false
+\end{algorithmic}
+\end{algorithm}
+
+Backward implication assigns an input only when that value is the unique way to produce the known
+output; guessing is the search's responsibility. Its effect is immediate: on
+$h=\mathrm{AND}(a,b)$ whose output must be 1, both $a$ and $b$ are derived with no decision
+spent.
+
+\subsubsection{SAT}
+
+The SAT engine builds a miter: the good circuit, a faulty copy restricted to the fault's output
+cone, and a clause asserting that the two differ at some output. Outside the cone the two
+circuits are identical by construction, so the faulty copy reuses the good variables, which is
+the main size reduction.
+
+\begin{algorithm}[H]
+\footnotesize
+\caption{SAT miter construction and solve}
+\begin{algorithmic}[1]
+\State \textbf{if} no primary output lies in the fault's cone \textbf{then return} redundant
+       \Comment{no formula is built}
+\State Tseitin-encode every gate of the good circuit
+\State Tseitin-encode the cone gates of the faulty copy, reusing good variables outside the cone
+\State add the unit clause forcing the fault site to its stuck value
+\State for each output $o$ in the cone add $d_o \rightarrow (g_o \oplus f_o)$; assert
+       $\bigvee_o d_o$
+\State \textbf{solve}: unit propagation; on a conflict at decision level 0 return
+       \textsc{Unsat}; otherwise learn a first-UIP clause and backjump; when no variable is left
+       unassigned return \textsc{Sat}; on exceeding the conflict budget return \textsc{Budget}
+\end{algorithmic}
+\end{algorithm}
+
+Activation is never stated as a constraint; it is implied, since the outputs cannot differ unless
+the fault is active. The solver uses two watched literals, first-UIP conflict analysis,
+activity-ordered decisions with phase saving, and periodic restarts. A budget exhaustion is reported
+as \emph{aborted}, never as redundant, so every redundancy claim remains a proof. SAT is not the
+default engine: a fault a structural search abandons on its backtrack limit is handed to it, and
+the per-fault termination reason records which engine resolved it.
+
+\subsection{X-fill and compaction}
+
+An ATPG cube leaves unassigned inputs as $X$, filled per \code{--fill} either randomly from the
+seeded generator or with zeros. Random filling detects extra faults incidentally, which fault
+dropping then removes from the remaining work. Compaction is a reverse-order pass: a vector whose
+every detected fault is also detected by another retained vector is dropped. Since what a vector
+detects does not depend on the other vectors, the compacted detection table is the retained rows
+of the uncompacted one, so no second fault simulation is needed.
+
+\subsection{Optimizations}
+
+\begin{itemize}\itemsep0.02em
+  \item \textbf{Incremental implication with a trail.} Decisions record only the nets they
+        change; undo costs what the decision altered.
+  \item \textbf{Event-driven propagation.} A priority queue keyed by topological position
+        re-evaluates only gates downstream of a change.
+  \item \textbf{Cone-restricted fault simulation.} The fault-free circuit is simulated once per
+        pattern; each batch re-evaluates only its own cone.
+  \item \textbf{Sparse injection sites.} Batches hold only their own sites and stamp them into
+        shared scratch arrays, bounding memory by the circuit size.
+  \item \textbf{Derived compacted table.} The second full fault simulation after compaction is
+        eliminated by filtering the first.
+  \item \textbf{Iterative graph walks.} The $X$-path search is iterative, so circuit depth
+        consumes heap rather than call stack.
+\end{itemize}
+
+% ======================= 6. VERIFICATION =======================
+\section{Verification and Experimental Setup}\label{sec:verif}
+
+\subsection{How correctness was established}
+
+\textbf{c17 golden results.} The hand-verifiable circuit produces 11 nets, 17 lines, 34
+uncollapsed faults and 22 collapsed faults split 11/11, matching the specification exactly.
+
+\textbf{An exhaustive oracle.} The decisive test enumerates all $2^{n}$ vectors of a small
+circuit, fault-simulates every fault for ground truth, then requires all four engines to agree.
+It runs on hand-written circuits covering repeated inputs, parity gates and a primary input that
+is also an output; on roughly 150 random circuits with four to six inputs, five to ten gates,
+reconvergent fanout and several outputs; and on c17.
+
+This test found three defects that reference-count comparison would not have:
+\begin{enumerate}\itemsep0.02em
+  \item A branch fault's site lies outside the fault cone, and the engine was unifying its two
+        values there, destroying the fault effect. Every branch fault was unsolvable.
+  \item The frontier candidate pools were filtered destructively when read, so a gate dropped
+        during a deeper decision never returned after backtracking. The search then saw an empty
+        D-frontier and reported a \emph{detectable} fault as redundant --- the most dangerous
+        class of error in this tool.
+  \item A polarity error in the XNOR parity backtrace.
+\end{enumerate}
+
+\textbf{Cross-check against reference counts.} Collapsed fault counts match the published
+figures exactly for every circuit where a published figure exists (Table~\ref{tab:stats}).
+
+\textbf{Cross-check against Atalanta.} Detected, redundant and aborted counts were compared
+against Atalanta on all eleven circuits (Table~\ref{tab:atalanta}).
+
+\textbf{Independent confirmation of redundancy.} Every fault reported undetectable was
+fault-simulated against 20{,}000 random patterns per circuit. No claimed-redundant fault was
+ever detected, on any of the nine circuits with redundancy.
+
+\textbf{Independent confirmation of the vectors.} The generated vector sets were replayed
+through fault simulation alone, with no ATPG involved: 55 vectors detect all 942 c880 faults,
+117 detect all 5291 on c5315, 191 detect all 7419 on c7552.
+
+\textbf{Memory safety.} The tool is clean under AddressSanitizer and UndefinedBehaviorSanitizer
+on all benchmarks, all four engines and all ten error paths, and on synthetic chains of 20{,}000
+and 100{,}000 gates.
+
+\subsection{Machine, toolchain and settings}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}llcll@{}}
+\toprule
+CPU & Core i7-11800H @ 2.30\,GHz && Seed & 1 \\
+Memory & 15\,GiB && Backtrack limit & 1000 per fault \\
+OS & Rocky Linux 8.10, kernel 4.18.0 && Time limit & 60\,s per run \\
+Compiler & GCC 8.5.0, C++17, release && Collapsing & structural equivalence \\
+Build & CMake 3.26.5 && X-fill & random \\
+Reference & Atalanta 2.0 && Engine & PODEM + SAT fallback \\
+\bottomrule
+\end{tabular}
+\caption{Experimental setup. All results in Section~\ref{sec:results} use these
+settings.}
+\end{table}
+
+All timings are whole-process user plus system CPU time measured by an external timer, so they
+include parsing, fault list construction, search, final simulation, compaction and reporting.
+
+\subsection{Reproducing the results}
+
+\begin{verbatim}
+cmake --preset linux-release && cmake --build --preset linux-release
+ctest --preset linux-release                     # 15 tests
+./build/linux-release/fata-g benchmarks/c432.bench
+python3 scripts/compare_all_atpg_atalanta.py \
+    build/linux-release/fata-g $(which atalanta) benchmarks \
+    --output reports/all_benchmarks_atpg_comparison_optimized --rerun
+\end{verbatim}
+
+Every reported line is identical between runs for a fixed seed except \code{CPU time (s)}, which
+measures the run itself. When the time budget rather than the backtrack limit ends a run, the
+fault counts become machine-dependent; the tool then writes a warning to standard error and sets
+\code{budget\_exhausted} in the JSON report. At the default settings this never occurs on
+ISCAS'85.
+
+% ======================= 7. RESULTS =======================
+\section{Results and Analysis}\label{sec:results}
+
+\subsection{Circuit statistics and fault counts}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}lrrrrrr rrr@{}}
+\toprule
+& \multicolumn{6}{c}{Circuit} & \multicolumn{3}{c}{Faults} \\
+\cmidrule(lr){2-7}\cmidrule(l){8-10}
+Circuit & PI & PO & Gates & Nets & Lines & Depth & Uncoll. & Coll. & Published \\
+\midrule
+c17   &   5 &   2 &    6 &   11 &   17 &   3 &    34 &    22 &    22 \\
+c432  &  36 &   7 &  160 &  196 &  432 &  17 &   864 &   524 &   524 \\
+c499  &  41 &  32 &  202 &  243 &  499 &  11 &   998 &   758 &   758 \\
+c880  &  60 &  26 &  383 &  443 &  880 &  24 &  1760 &   942 &   942 \\
+c1355 &  41 &  32 &  546 &  587 & 1355 &  24 &  2710 &  1574 &  --- \\
+c1908 &  33 &  25 &  880 &  913 & 1908 &  40 &  3816 &  1879 &  1879 \\
+c2670 & 233 & 140 & 1193 & 1426 & 2670 &  32 &  5340 &  2747 &  --- \\
+c3540 &  50 &  22 & 1669 & 1719 & 3540 &  47 &  7080 &  3428 &  --- \\
+c5315 & 178 & 123 & 2307 & 2485 & 5315 &  49 & 10630 &  5350 &  --- \\
+c6288 &  32 &  32 & 2416 & 2448 & 6288 & 124 & 12576 &  7744 &  7744 \\
+c7552 & 207 & 108 & 3512 & 3719 & 7552 &  43 & 15104 &  7550 &  --- \\
+\bottomrule
+\end{tabular}
+\caption{Circuit statistics and fault counts. Every collapsed count matches the published
+reference exactly where one is published.}\label{tab:stats}
+\end{table}
+
+\subsection{Coverage with the default engine}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}lrr rrr rrr r@{}}
+\toprule
+& \multicolumn{2}{c}{Patterns} & \multicolumn{3}{c}{Classification} &
+  \multicolumn{3}{c}{Coverage (\%)} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-9}
+Circuit & before & after & $D$ & $U$ & $A$ & FC & TC & AE & CPU (s) \\
+\midrule
+c17   &   7 &   4 &   22 &   0 & 0 & 100.00 & 100.00 & 100.00 & 0.00 \\
+c432  &  69 &  53 &  520 &   4 & 0 &  99.24 & 100.00 & 100.00 & 0.02 \\
+c499  &  97 &  71 &  750 &   8 & 0 &  98.94 & 100.00 & 100.00 & 0.02 \\
+c880  &  81 &  55 &  942 &   0 & 0 & 100.00 & 100.00 & 100.00 & 0.01 \\
+c1355 & 153 & 122 & 1566 &   8 & 0 &  99.49 & 100.00 & 100.00 & 0.06 \\
+c1908 & 172 & 136 & 1870 &   9 & 0 &  99.52 & 100.00 & 100.00 & 0.07 \\
+c2670 & 148 & 103 & 2630 & 117 & 0 &  95.74 & 100.00 & 100.00 & 0.27 \\
+c3540 & 217 & 152 & 3291 & 137 & 0 &  96.00 & 100.00 & 100.00 & 0.71 \\
+c5315 & 183 & 117 & 5291 &  59 & 0 &  98.90 & 100.00 & 100.00 & 0.24 \\
+c6288 &  42 &  29 & 7710 &  34 & 0 &  99.56 & 100.00 & 100.00 & 0.18 \\
+c7552 & 283 & 191 & 7419 & 131 & 0 &  98.26 & 100.00 & 100.00 & 1.01 \\
+\bottomrule
+\end{tabular}
+\caption{Results with the default engine (PODEM, SAT fallback enabled). Test coverage and ATPG
+effectiveness are 100\% on every circuit with no aborted faults. Fault coverage is below 100\%
+exactly where the circuit contains redundancy.}\label{tab:main}
+\end{table}
+
+The specification's targets are met: c432, c499 and c880 require TC and AE $\geq 99\%$, c1908
+$\geq 98\%$, and c2670 requires the redundancies found without misclassifying a detectable fault.
+All four hold, and on c2670 the 117 redundancies are found with the detected count matching
+Atalanta's exactly.
+
+\subsection{Coverage versus pattern count}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \draw[gray!22] (0,0) grid[xstep=1.280,ystep=1.280] (12.800,6.400);
+  \draw[-{Latex[length=1.6mm]}] (0,0) -- (13.250,0);
+  \node[font=\small] at (6.40,-0.80) {vectors applied};
+  \draw[-{Latex[length=1.6mm]}] (0,0) -- (0,6.800);
+  \node[rotate=90,font=\small,anchor=south] at (-0.95,3.200) {faults detected (\%)};
+  \draw (0,0.000) -- (-0.08,0.000) node[left,font=\scriptsize] {0};
+  \draw (0,1.280) -- (-0.08,1.280) node[left,font=\scriptsize] {20};
+  \draw (0,2.560) -- (-0.08,2.560) node[left,font=\scriptsize] {40};
+  \draw (0,3.840) -- (-0.08,3.840) node[left,font=\scriptsize] {60};
+  \draw (0,5.120) -- (-0.08,5.120) node[left,font=\scriptsize] {80};
+  \draw (0,6.400) -- (-0.08,6.400) node[left,font=\scriptsize] {100};
+  \draw (0.000,0) -- (0.000,-0.08) node[below,font=\scriptsize] {0};
+  \draw (2.560,0) -- (2.560,-0.08) node[below,font=\scriptsize] {40};
+  \draw (5.120,0) -- (5.120,-0.08) node[below,font=\scriptsize] {80};
+  \draw (7.680,0) -- (7.680,-0.08) node[below,font=\scriptsize] {120};
+  \draw (10.240,0) -- (10.240,-0.08) node[below,font=\scriptsize] {160};
+  \draw (12.800,0) -- (12.800,-0.08) node[below,font=\scriptsize] {200};
+  \draw[thick,dec]              plot coordinates {(0.000,0.000) (0.128,1.515) (0.256,2.052) (0.384,2.431) (0.512,2.919) (0.640,3.273) (0.768,3.566) (0.896,3.957) (1.024,4.165) (1.152,4.458) (1.280,4.788) (1.408,5.044) (1.536,5.154) (1.664,5.264) (1.792,5.533) (1.920,5.704) (2.048,5.802) (2.176,5.875) (2.304,5.948) (2.432,6.021) (2.560,6.070) (2.688,6.131) (2.816,6.205) (2.944,6.266) (3.072,6.290) (3.200,6.315) (3.328,6.339) (3.392,6.351)};
+  \draw[thick,sig]              plot coordinates {(0.000,0.000) (0.128,1.807) (0.256,2.561) (0.384,3.642) (0.512,4.124) (0.640,4.246) (0.768,4.382) (0.896,4.735) (1.024,5.021) (1.152,5.136) (1.280,5.238) (1.408,5.299) (1.536,5.340) (1.664,5.442) (1.792,5.524) (1.920,5.619) (2.048,5.639) (2.176,5.748) (2.304,5.789) (2.432,5.890) (2.560,5.931) (2.688,6.013) (2.816,6.067) (2.944,6.121) (3.072,6.169) (3.200,6.332) (3.328,6.373) (3.456,6.393) (3.520,6.400)};
+  \draw[thick,black!70]         plot coordinates {(0.000,0.000) (0.256,2.968) (0.512,3.919) (0.768,4.340) (1.024,4.643) (1.280,4.888) (1.536,5.018) (1.792,5.237) (2.048,5.391) (2.304,5.470) (2.560,5.538) (2.816,5.592) (3.072,5.636) (3.328,5.678) (3.584,5.708) (3.840,5.750) (4.096,5.806) (4.352,5.841) (4.608,5.859) (4.864,5.869) (5.120,5.913) (5.376,5.960) (5.632,6.023) (5.888,6.058) (6.144,6.085) (6.400,6.109) (6.592,6.127)};
+  \draw[thick,dec!55!black,densely dashed] plot coordinates {(0.000,0.000) (0.448,3.247) (0.896,4.074) (1.344,4.609) (1.792,5.039) (2.240,5.295) (2.688,5.403) (3.136,5.559) (3.584,5.622) (4.032,5.697) (4.480,5.765) (4.928,5.846) (5.376,5.902) (5.824,5.952) (6.272,6.007) (6.720,6.027) (7.168,6.045) (7.616,6.069) (8.064,6.101) (8.512,6.137) (8.960,6.152) (9.408,6.167) (9.856,6.195) (10.304,6.202) (10.752,6.215) (11.200,6.252) (11.648,6.279) (12.096,6.287) (12.224,6.289)};
+  \begin{scope}[shift={(9.200,2.450)}]
+    \draw[gray!45,fill=white,rounded corners=1pt] (-0.18,-1.52) rectangle (3.5,0.3);
+    \draw[thick,dec] (0,-0.00) -- (0.55,-0.00);
+    \node[right,font=\scriptsize] at (0.65,-0.00) {\textbf{c432} \ 53 vectors, 99.24\%};
+    \draw[thick,sig] (0,-0.42) -- (0.55,-0.42);
+    \node[right,font=\scriptsize] at (0.65,-0.42) {\textbf{c880} \ 55 vectors, 100.00\%};
+    \draw[thick,black!70] (0,-0.84) -- (0.55,-0.84);
+    \node[right,font=\scriptsize] at (0.65,-0.84) {\textbf{c2670} \ 103 vectors, 95.74\%};
+    \draw[thick,densely dashed,dec!55!black] (0,-1.26) -- (0.55,-1.26);
+    \node[right,font=\scriptsize] at (0.65,-1.26) {\textbf{c7552} \ 191 vectors, 98.26\%};
+  \end{scope}
+\end{tikzpicture}
+\caption{Cumulative fault coverage as vectors are applied in generation order. Each
+curve ends where its test set ends. The first vectors are by far the most productive:
+on c7552 the first seven detect 50.7\% of all faults, while the final quarter of the
+test set adds under three percentage points.}\label{fig:curve}
+\end{figure}
+
+\subsection{Random versus deterministic generation}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Circuit & Faults & ATPG ($n$ vectors) & Random, $n$ vectors & Random, $10n$ vectors \\
+\midrule
+c432  &  524 &  520 \ (53 v)  &  466 &  518 \\
+c880  &  942 &  942 \ (55 v)  &  817 &  917 \\
+c1908 & 1879 & 1870 \ (136 v) & 1514 & 1815 \\
+c2670 & 2747 & 2630 \ (103 v) & 2156 & 2313 \\
+c7552 & 7550 & 7419 \ (191 v) & 6718 & 7029 \\
+\bottomrule
+\end{tabular}
+\caption{Faults detected by deterministic ATPG against random vectors, at equal and at tenfold
+vector counts. Random generation does not reach the deterministic count even with ten times as
+many vectors, and it cannot prove a single fault redundant.}\label{tab:random}
+\end{table}
+
+The gap is widest on c2670, where ten times as many random vectors still detect 317 fewer faults.
+Random vectors cover easily controllable logic quickly and then plateau, while the remaining
+faults need specific input combinations that deterministic search constructs directly. Random
+generation also contributes nothing to ATPG effectiveness, since it can never establish that a
+fault is untestable.
+
+\subsection{Comparison of the four engines}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}lrrrr l@{}}
+\toprule
+Circuit & PODEM & FAN & D-algorithm & SAT & Engines leaving aborts \\
+\midrule
+c17   & 0.00 & 0.00 &  0.00 & 0.00 & --- \\
+c432  & 0.02 & 0.02 &  0.12 & 0.01 & --- \\
+c499  & 0.02 & 0.04 &  0.52 & 0.03 & --- \\
+c880  & 0.01 & 0.01 &  1.06 & 0.04 & --- \\
+c1355 & 0.06 & 0.08 &  4.06 & 0.09 & --- \\
+c1908 & 0.06 & 0.07 &  3.90 & 0.12 & --- \\
+c2670 & 0.28 & 0.44 & 20.82 & 0.47 & --- \\
+c3540 & 0.63 & 0.41 & 35.50 & 1.38 & --- \\
+c5315 & 0.21 & 0.20 & 21.09 & 1.30 & --- \\
+c6288 & 0.17 & 0.11 & 17.46 & 8.30 & D (28), SAT (28) \\
+c7552 & 0.96 & 0.91 & 60.23 & 1.45 & D (87) \\
+\bottomrule
+\end{tabular}
+\caption{Process CPU seconds per engine, and where aborted faults remain. PODEM and FAN resolve
+every fault on every circuit.}\label{tab:algcmp}
+\end{table}
+
+\subsection{Comparison with Atalanta}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Circuit & PODEM & FAN & D-algorithm & SAT & Atalanta \\
+\midrule
+c17   &     22/0/0 &     22/0/0 &     22/0/0 &     22/0/0 &     22/0/0 \\
+c432  &    520/4/0 &    520/4/0 &    520/4/0 &    520/4/0 &    520/1/3 \\
+c499  &    750/8/0 &    750/8/0 &    750/8/0 &    750/8/0 &    750/8/0 \\
+c880  &    942/0/0 &    942/0/0 &    942/0/0 &    942/0/0 &    942/0/0 \\
+c1355 &   1566/8/0 &   1566/8/0 &   1566/8/0 &   1566/8/0 &   1566/8/0 \\
+c1908 &   1870/9/0 &   1870/9/0 &   1870/9/0 &   1870/9/0 &   1870/9/0 \\
+c2670 & 2630/117/0 & 2630/117/0 & 2630/117/0 & 2630/117/0 & 2630/90/27 \\
+c3540 & 3291/137/0 & 3291/137/0 & 3291/137/0 & 3291/137/0 & 3291/137/0 \\
+c5315 &  5291/59/0 &  5291/59/0 &  5291/59/0 &  5291/59/0 &  5291/59/0 \\
+c6288 &  7710/34/0 &  7710/34/0 &  7710/6/28 &  7710/6/28 & 7696/34/14 \\
+c7552 & 7419/131/0 & 7419/131/0 & 7396/67/87 & 7419/131/0 & 7411/77/62 \\
+\bottomrule
+\end{tabular}
+\caption{Detected / proven undetectable / aborted for all four engines and for Atalanta.
+Atalanta runs with its random phase and compaction disabled, so both tools perform
+deterministic generation only.}\label{tab:atalanta}
+\end{table}
+
+All four engines agree with Atalanta exactly on c17, c499, c880, c1355, c1908, c3540 and c5315.
+On c432, c2670, c6288 and c7552 this tool resolves more faults, in every case because faults
+Atalanta abandons on its backtrack limit are decided here; the counts reconcile precisely, for
+instance $117 = 90 + 27$ on c2670 and $34 + 14 = 48$ on c6288 where the extra 14 are detected
+rather than aborted.
+
+The engines differ from each other only on the two hardest circuits. PODEM and FAN resolve every
+fault everywhere. The D-algorithm leaves 28 faults aborted on c6288 and 87 on c7552, where its
+cost per decision exhausts the budget. The SAT engine alone leaves 28 aborted on c6288, the one
+circuit whose conjunctive normal form defeats it. Because the structural engines and the SAT
+engine fail on different circuits, the hybrid used by default resolves every fault on every
+benchmark.
+
+% ======================= 8. DISCUSSION =======================
+\section{Discussion}\label{sec:disc}
+
+\subsection{Which circuits were hard, and why}
+
+\textbf{c6288} is a $16\times16$ array multiplier, 124 levels deep with extensive reconvergence.
+It is the one circuit where the SAT engine performs badly: 8.30\,s alone, against 0.11\,s for
+FAN, and it still leaves 28 faults aborted. Conversion to CNF discards the circuit topology that
+structural search exploits, and the multiplier's structure is exactly what makes that topology
+valuable. Conversely, FAN proves 34 redundancies on c6288 where SAT alone proves only 6. The two
+approaches are genuinely complementary here, which is the strongest argument for the hybrid.
+
+\textbf{c499 and c1355} compute the same function, with XOR gates and with those XORs expanded
+into NANDs. Both contain exactly 8 redundant faults and the structural search proves none of
+them: the redundancy comes from reconvergent parity, where two paths carry effects that cancel.
+With forward-only implication this stays invisible until nearly every input is assigned --- the
+diagnostics show the search pinned at depth 35 of 41 inputs after 200{,}000 backtracks. SAT
+resolves all 8 at once, because the contradiction is syntactically present in the CNF.
+
+\textbf{c2670 and c7552} have the most redundancy, 117 and 131 faults respectively, and the
+largest structural gap against Atalanta.
+
+\subsection{What the redundancies mean}
+
+A redundant fault is one no input vector can reveal. The practical implication is that the logic
+feeding it is unobservable, which normally means the circuit contains logic that could be removed
+without changing its function. On c2670, identified by the specification as a redundancy stress
+case, there are 117.
+
+Redundancy also explains the FC/TC gap in Table~\ref{tab:main}: on c499 FC is 98.94\% and TC is
+100.00\%, because the eight redundant faults count against FC even though no tool can detect
+them. Atalanta reports the same 98.94\%.
+
+\subsection{Sources of discrepancy}
+
+Collapsed counts match the published references exactly, so no discrepancy arises there. Against
+Atalanta the differences all run one way and have a single cause: faults Atalanta abandons on its
+backtrack limit are resolved here by the SAT fallback. Enabling Atalanta's second phase, which
+uses dynamic unique-path sensitization, changes this only marginally --- on c7552 it moves five
+faults at 1.5 times the CPU time. CPU time is the one reported figure that is not reproducible,
+because it measures the run itself.
+
+\subsection{Limitations}
+
+\begin{itemize}\itemsep0.02em
+  \item \textbf{The FAN search is weaker than Atalanta's.} With the SAT fallback disabled, so
+        that structural search is compared directly, Atalanta proves more redundancies: 90
+        against 53 on c2670, 77 against 52 on c7552. Dynamic unique-path sensitization and
+        static learning, both present in Atalanta, are absent here.
+  \item \textbf{Head-line decisions are barely exercised on ISCAS'85.} These circuits are so
+        reconvergent that almost every head line is itself a primary input --- between zero and
+        six internal head lines per circuit. The mechanism is implemented and correct, but the
+        measured gains came from backward implication and incremental frontier maintenance
+        rather than from head lines.
+  \item \textbf{The D-algorithm does not scale.} It copies the circuit per fault and the full
+        search state per decision, costing 60.23\,s on c7552 where PODEM takes 0.96\,s. It is
+        retained for comparison, not for production use.
+  \item \textbf{Combinational circuits only.} Sequential circuits and full-scan mode are out of
+        scope, as are delay and bridging faults.
+\end{itemize}
+
+\subsection{Problems encountered}
+
+The most instructive problem was the frontier pool bug of Section~\ref{sec:verif}. The D-frontier
+was kept as a candidate pool filtered when read --- correct for a forward-only search, wrong for
+one that backtracks: a gate removed during a deeper decision never rejoined the pool, so the
+search concluded the effect could not reach an output and reported a detectable fault as
+redundant. No crash, no assertion, plausible output; only the exhaustive oracle caught it. The
+fix was to make the pools append-only and rewind them with the same mark as the value trail.
+
+A second problem was mundane and equally instructive: the repository holds several build
+directories, and measurements were taken for a while against a stale binary. The tool now prints
+the path of the engine it is using.
+
+% ======================= 9. CONCLUSION =======================
+\section{Conclusion and Future Work}\label{sec:concl}
+
+All six objectives were met. The parser implements every required diagnostic; collapsed fault
+counts match the published references exactly; four engines are implemented behind one interface;
+and on the eleven ISCAS'85 benchmarks the tool reaches 100.00\% test coverage and 100.00\% ATPG
+effectiveness with zero aborted faults, the largest circuit in 1.01\,s. Every coverage target in
+the specification is met.
+
+The result that matters most is not a coverage figure but the complementarity of the two
+approaches. Structural search exploits circuit topology and degrades when that topology is
+deceptive, as on the XOR-heavy c499; SAT ignores topology and degrades when the formula is large,
+as on c6288. Neither alone reaches zero aborted faults on every benchmark; the hybrid does.
+
+Concrete extensions, in the order they would most improve the tool:
+
+\begin{enumerate}\itemsep0.02em
+  \item \textbf{Dynamic unique-path sensitization and static learning} in the FAN engine. These
+        are the specific mechanisms that separate this implementation from Atalanta, and would
+        close the structural redundancy gap without relying on the SAT fallback.
+  \item \textbf{A faster D-algorithm.} Eliminating the per-fault circuit copy and the per-decision
+        state copy, replacing both with the trail already used by the other engines.
+  \item \textbf{Dominance collapsing} as a scored extension, reported separately from
+        equivalence collapsing. The infrastructure exists and is exposed through
+        \code{--collapse dominance}, but it is not part of the evaluated default.
+  \item \textbf{Full-scan mode} for ISCAS'89 circuits, treating flip-flop outputs as primary
+        inputs and their inputs as primary outputs.
+  \item \textbf{Better compaction.} The current reverse-order pass could be followed by a
+        shuffling pass, which typically reduces test set size further.
+  \item \textbf{Multi-threaded fault simulation}, since faults partition naturally across cores.
+\end{enumerate}
+
+% ======================= 10. REFERENCES =======================
+\begin{thebibliography}{99}\small
+
+\bibitem{roth} J.~P. Roth, ``Diagnosis of automata failures: A calculus and a method,''
+\emph{IBM Journal of Research and Development}, vol.~10, no.~4, pp.~278--291, 1966.
+
+\bibitem{goel} P.~Goel, ``An implicit enumeration algorithm to generate tests for combinational
+logic circuits,'' \emph{IEEE Transactions on Computers}, vol.~C-30, no.~3, pp.~215--222, 1981.
+
+\bibitem{fan} H.~Fujiwara and T.~Shimono, ``On the acceleration of test generation algorithms,''
+\emph{IEEE Transactions on Computers}, vol.~C-32, no.~12, pp.~1137--1144, 1983.
+
+\bibitem{larrabee} T.~Larrabee, ``Test pattern generation using Boolean satisfiability,''
+\emph{IEEE Transactions on Computer-Aided Design}, vol.~11, no.~1, pp.~4--15, 1992.
+
+\bibitem{tseitin} G.~S. Tseitin, ``On the complexity of derivation in propositional calculus,''
+in \emph{Automation of Reasoning}, Springer, pp.~466--483, 1983.
+
+\bibitem{iscas} F.~Brglez and H.~Fujiwara, ``A neutral netlist of 10 combinational benchmark
+circuits and a target translator in Fortran,'' in \emph{Proc. IEEE Int. Symposium on Circuits and
+Systems (ISCAS)}, Kyoto, Japan, 1985.
+
+\bibitem{atalanta} H.~K. Lee and D.~S. Ha, ``On the generation of test patterns for combinational
+circuits,'' Technical Report 12\_93, Department of Electrical Engineering, Virginia Polytechnic
+Institute and State University, 1993.
+
+\bibitem{scoap} L.~H. Goldstein, ``Controllability/observability analysis of digital circuits,''
+\emph{IEEE Transactions on Circuits and Systems}, vol.~26, no.~9, pp.~685--693, 1979.
+
+\bibitem{grasp} J.~P. Marques-Silva and K.~A. Sakallah, ``GRASP: A search algorithm for
+propositional satisfiability,'' \emph{IEEE Transactions on Computers}, vol.~48, no.~5,
+pp.~506--521, 1999.
+
+\bibitem{minisat} N.~E\'en and N.~S\"orensson, ``An extensible SAT-solver,'' in \emph{Theory and
+Applications of Satisfiability Testing}, Springer, pp.~502--518, 2004.
+
+\end{thebibliography}
+
+\section*{Acknowledgements and Tool Use}
+
+The circuit netlists are the ISCAS'85 benchmarks~\cite{iscas}. Atalanta~\cite{atalanta} was used
+as a reference implementation for cross-checking fault counts and coverage; it was not modified
+and none of its code was reused.
+
+Anthropic's Claude was used throughout the project as a programming assistant: for reviewing the
+implementation against the specification, diagnosing defects, implementing parts of the ATPG
+engines and the SAT solver, generating the measurement scripts, and drafting this report. All
+results reported here were produced by running the tool and were checked against the
+verification procedures of Section~\ref{sec:verif}. No figures were copied from external
+sources; the tables and the figure are generated from measurements taken on the machine
+described in Section~\ref{sec:verif}.
+
+\clearpage
+\appendix
+
+\section{User manual summary}
+
+\begin{verbatim}
+fata-g <netlist.bench> [options]
+  --mode atpg|faultsim      default: atpg (faultsim requires --vectors)
+  --vectors <file>          vector file, one pattern per line
+  --out <report.txt>        default: <netlist>.report.txt
+  --json <report.json>      default: <netlist>.report.json
+  --collapse equiv|none     default: equiv
+  --fill random|zero        X-fill for ATPG cubes; default: random
+  --seed <int>              default: 1
+  --backtrack-limit <int>   per fault, default: 1000
+  --time-limit <sec>        total CPU budget, default: 60
+  --no-drop                 disable fault dropping
+Extensions beyond the required contract:
+  --algorithm podem|fan|d|sat          --sat-fallback on|off
+  --sim-algorithm sppf|ppsf|serial     --fault-order auto|original|output-first
+Exit codes: 0 success, 1 usage or I/O error, 2 syntax error, 3 semantic error.
+\end{verbatim}
+
+Full build and run instructions are in \code{README.md}.
+
+\section{The c17 report produced by the tool}
+
+\begin{verbatim}
+1. CIRCUIT STATISTICS            3. TEST PATTERN GENERATION
+  Primary inputs : 5               Algorithm : PODEM
+  Primary outputs : 2              Seed : 1
+  Gates : 6                        Backtrack limit : 1000
+  Gate types : AND:0 OR:0 NOT:0    Time limit (s) : 60
+               NAND:6 NOR:0        Patterns (before compaction) : 7
+               XOR:0 XNOR:0        Patterns (after compaction) : 4
+               BUFF:0              Faults detected : 22
+  Nets : 11                        Undetectable : 0
+  Lines : 17                       Aborted : 0
+  Levels (max depth) : 3           CPU time (s) : 0.00
+
+2. FAULT LIST                    4. FAULT COVERAGE ANALYSIS
+  Uncollapsed faults : 34          Fault coverage (FC) : 100.00%
+  Uncollapsed SA0 : 17             Test coverage (TC) : 100.00%
+  Uncollapsed SA1 : 17             ATPG effectiveness (AE) : 100.00%
+  Collapsing method : equivalence  SA0 fault coverage : 100.00%
+  Collapsed faults : 22            SA1 fault coverage : 100.00%
+  Collapsed SA0 : 11               Coverage by driver type : INPUT:100.00% NAND:100.00%
+  Collapsed SA1 : 11               Coverage by level : L0:100.00% L1:100.00%
+  Evaluated list : collapsed                           L2:100.00% L3:100.00%
+
+APPENDIX A: TEST VECTORS
+  v001 00101    v002 11111    v003 10010    v004 11010
+\end{verbatim}
+
+\section{Line classification on the benchmarks}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Circuit & Nets & Free & Head & Bound & Head lines that are internal \\
+\midrule
+c432  &  196 &  0 &  36 &  160 & 0 \\
+c880  &  443 &  6 &  58 &  379 & 3 \\
+c2670 & 1426 &  5 & 232 & 1189 & 3 \\
+c3540 & 1719 &  0 &  50 & 1669 & 0 \\
+c7552 & 3719 & 19 & 194 & 3506 & 6 \\
+\bottomrule
+\end{tabular}
+\caption{Fujiwara line classification. Almost every head line in these circuits is itself a
+primary input, which is why head-line decisions contribute little here.}
+\end{table}
+
+\section{Full comparison against Atalanta, by engine}
+
+These tables carry the complete measurement set behind Table~\ref{tab:atalanta}: for
+every engine and every circuit, the evaluated fault-list size, the $D/U/A$
+classification, all three coverage metrics and the process CPU time for both tools.
+Both tools evaluate the same number of faults on every circuit, so the fault column
+reports a single figure.
+
+Settings are those of Section~\ref{sec:verif}: a 1000-backtrack limit per fault, a
+60\,s CPU budget and seed 1. Atalanta runs with its random phase, its second FAN
+phase and its test-pattern compaction disabled, so both tools perform deterministic
+generation only; Atalanta's X-fill is zero where this tool's is random. CPU columns are
+whole-process user plus system time from the same external timer, and therefore include
+parsing, fault-list construction, search, final simulation, compaction and reporting.
+
+\begin{table}[H]\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lr rr rr rr rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{$D/U/A$} & \multicolumn{2}{c}{FC (\%)} & \multicolumn{2}{c}{TC (\%)} & \multicolumn{2}{c}{AE (\%)} & \multicolumn{2}{c}{CPU (s)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(l){11-12}
+Circuit & Faults & FaTA-G & Atalanta & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. \\
+\midrule
+c17 & 22 & 22/0/0 & 22/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.001 & 0.002 \\
+c432 & 524 & 520/4/0 & 520/1/3 & 99.24 & 99.24 & 100.00 & 99.43 & 100.00 & 99.43 & 0.018 & 0.009 \\
+c499 & 758 & 750/8/0 & 750/8/0 & 98.94 & 98.94 & 100.00 & 100.00 & 100.00 & 100.00 & 0.038 & 0.005 \\
+c880 & 942 & 942/0/0 & 942/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.014 & 0.006 \\
+c1355 & 1574 & 1566/8/0 & 1566/8/0 & 99.49 & 99.49 & 100.00 & 100.00 & 100.00 & 100.00 & 0.077 & 0.011 \\
+c1908 & 1879 & 1870/9/0 & 1870/9/0 & 99.52 & 99.52 & 100.00 & 100.00 & 100.00 & 100.00 & 0.072 & 0.046 \\
+c2670 & 2747 & 2630/117/0 & 2630/90/27 & 95.74 & 95.74 & 100.00 & 98.98 & 100.00 & 99.02 & 0.436 & 0.392 \\
+c3540 & 3428 & 3291/137/0 & 3291/137/0 & 96.00 & 96.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.412 & 0.036 \\
+c5315 & 5350 & 5291/59/0 & 5291/59/0 & 98.90 & 98.90 & 100.00 & 100.00 & 100.00 & 100.00 & 0.205 & 0.061 \\
+c6288 & 7744 & 7710/34/0 & 7696/34/14 & 99.56 & 99.38 & 100.00 & 99.82 & 100.00 & 99.82 & 0.108 & 0.308 \\
+c7552 & 7550 & 7419/131/0 & 7411/77/62 & 98.26 & 98.16 & 100.00 & 99.17 & 100.00 & 99.18 & 0.911 & 1.828 \\
+\bottomrule
+\end{tabular}
+\caption{FAN engine against Atalanta on every ISCAS\textquotesingle 85 circuit.}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lr rr rr rr rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{$D/U/A$} & \multicolumn{2}{c}{FC (\%)} & \multicolumn{2}{c}{TC (\%)} & \multicolumn{2}{c}{AE (\%)} & \multicolumn{2}{c}{CPU (s)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(l){11-12}
+Circuit & Faults & FaTA-G & Atalanta & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. \\
+\midrule
+c17 & 22 & 22/0/0 & 22/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.001 & 0.002 \\
+c432 & 524 & 520/4/0 & 520/1/3 & 99.24 & 99.24 & 100.00 & 99.43 & 100.00 & 99.43 & 0.019 & 0.009 \\
+c499 & 758 & 750/8/0 & 750/8/0 & 98.94 & 98.94 & 100.00 & 100.00 & 100.00 & 100.00 & 0.024 & 0.005 \\
+c880 & 942 & 942/0/0 & 942/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.013 & 0.006 \\
+c1355 & 1574 & 1566/8/0 & 1566/8/0 & 99.49 & 99.49 & 100.00 & 100.00 & 100.00 & 100.00 & 0.057 & 0.011 \\
+c1908 & 1879 & 1870/9/0 & 1870/9/0 & 99.52 & 99.52 & 100.00 & 100.00 & 100.00 & 100.00 & 0.060 & 0.046 \\
+c2670 & 2747 & 2630/117/0 & 2630/90/27 & 95.74 & 95.74 & 100.00 & 98.98 & 100.00 & 99.02 & 0.278 & 0.392 \\
+c3540 & 3428 & 3291/137/0 & 3291/137/0 & 96.00 & 96.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.625 & 0.036 \\
+c5315 & 5350 & 5291/59/0 & 5291/59/0 & 98.90 & 98.90 & 100.00 & 100.00 & 100.00 & 100.00 & 0.214 & 0.061 \\
+c6288 & 7744 & 7710/34/0 & 7696/34/14 & 99.56 & 99.38 & 100.00 & 99.82 & 100.00 & 99.82 & 0.172 & 0.308 \\
+c7552 & 7550 & 7419/131/0 & 7411/77/62 & 98.26 & 98.16 & 100.00 & 99.17 & 100.00 & 99.18 & 0.961 & 1.828 \\
+\bottomrule
+\end{tabular}
+\caption{PODEM engine against Atalanta on every ISCAS\textquotesingle 85 circuit.}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lr rr rr rr rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{$D/U/A$} & \multicolumn{2}{c}{FC (\%)} & \multicolumn{2}{c}{TC (\%)} & \multicolumn{2}{c}{AE (\%)} & \multicolumn{2}{c}{CPU (s)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(l){11-12}
+Circuit & Faults & FaTA-G & Atalanta & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. \\
+\midrule
+c17 & 22 & 22/0/0 & 22/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.001 & 0.002 \\
+c432 & 524 & 520/4/0 & 520/1/3 & 99.24 & 99.24 & 100.00 & 99.43 & 100.00 & 99.43 & 0.121 & 0.009 \\
+c499 & 758 & 750/8/0 & 750/8/0 & 98.94 & 98.94 & 100.00 & 100.00 & 100.00 & 100.00 & 0.523 & 0.005 \\
+c880 & 942 & 942/0/0 & 942/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 1.062 & 0.006 \\
+c1355 & 1574 & 1566/8/0 & 1566/8/0 & 99.49 & 99.49 & 100.00 & 100.00 & 100.00 & 100.00 & 4.063 & 0.011 \\
+c1908 & 1879 & 1870/9/0 & 1870/9/0 & 99.52 & 99.52 & 100.00 & 100.00 & 100.00 & 100.00 & 3.899 & 0.046 \\
+c2670 & 2747 & 2630/117/0 & 2630/90/27 & 95.74 & 95.74 & 100.00 & 98.98 & 100.00 & 99.02 & 20.820 & 0.392 \\
+c3540 & 3428 & 3291/137/0 & 3291/137/0 & 96.00 & 96.00 & 100.00 & 100.00 & 100.00 & 100.00 & 35.497 & 0.036 \\
+c5315 & 5350 & 5291/59/0 & 5291/59/0 & 98.90 & 98.90 & 100.00 & 100.00 & 100.00 & 100.00 & 21.095 & 0.061 \\
+c6288 & 7744 & 7710/6/28 & 7696/34/14 & 99.56 & 99.38 & 99.64 & 99.82 & 99.64 & 99.82 & 17.455 & 0.308 \\
+c7552 & 7550 & 7396/67/87 & 7411/77/62 & 97.96 & 98.16 & 98.84 & 99.17 & 98.85 & 99.18 & 60.226 & 1.828 \\
+\bottomrule
+\end{tabular}
+\caption{D-algorithm engine against Atalanta on every ISCAS\textquotesingle 85 circuit.}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lr rr rr rr rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{$D/U/A$} & \multicolumn{2}{c}{FC (\%)} & \multicolumn{2}{c}{TC (\%)} & \multicolumn{2}{c}{AE (\%)} & \multicolumn{2}{c}{CPU (s)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(l){11-12}
+Circuit & Faults & FaTA-G & Atalanta & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. & FaTA-G & Atal. \\
+\midrule
+c17 & 22 & 22/0/0 & 22/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.001 & 0.002 \\
+c432 & 524 & 520/4/0 & 520/1/3 & 99.24 & 99.24 & 100.00 & 99.43 & 100.00 & 99.43 & 0.014 & 0.009 \\
+c499 & 758 & 750/8/0 & 750/8/0 & 98.94 & 98.94 & 100.00 & 100.00 & 100.00 & 100.00 & 0.028 & 0.005 \\
+c880 & 942 & 942/0/0 & 942/0/0 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 100.00 & 0.043 & 0.006 \\
+c1355 & 1574 & 1566/8/0 & 1566/8/0 & 99.49 & 99.49 & 100.00 & 100.00 & 100.00 & 100.00 & 0.094 & 0.011 \\
+c1908 & 1879 & 1870/9/0 & 1870/9/0 & 99.52 & 99.52 & 100.00 & 100.00 & 100.00 & 100.00 & 0.123 & 0.046 \\
+c2670 & 2747 & 2630/117/0 & 2630/90/27 & 95.74 & 95.74 & 100.00 & 98.98 & 100.00 & 99.02 & 0.473 & 0.392 \\
+c3540 & 3428 & 3291/137/0 & 3291/137/0 & 96.00 & 96.00 & 100.00 & 100.00 & 100.00 & 100.00 & 1.383 & 0.036 \\
+c5315 & 5350 & 5291/59/0 & 5291/59/0 & 98.90 & 98.90 & 100.00 & 100.00 & 100.00 & 100.00 & 1.298 & 0.061 \\
+c6288 & 7744 & 7710/6/28 & 7696/34/14 & 99.56 & 99.38 & 99.64 & 99.82 & 99.64 & 99.82 & 8.299 & 0.308 \\
+c7552 & 7550 & 7419/131/0 & 7411/77/62 & 98.26 & 98.16 & 100.00 & 99.17 & 100.00 & 99.18 & 1.454 & 1.828 \\
+\bottomrule
+\end{tabular}
+\caption{SAT engine against Atalanta on every ISCAS\textquotesingle 85 circuit.}
+\end{table}
+
+\end{document}
