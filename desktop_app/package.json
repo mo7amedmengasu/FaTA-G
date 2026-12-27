@@ -10,7 +10,8 @@
     "dev": "npm run agent:build && electron-vite dev",
     "build": "npm run agent:build && electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json"
+    "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
+    "test:agent": "esbuild src/main/agent/graph.ts --bundle --platform=node --format=esm --packages=external --outfile=test/agent-bundle.mjs && node test/attachment-integrity.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -32,6 +33,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^44.7.2",
     "electron-vite": "^6.0.0",
+    "esbuild": "^0.28.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^5.9.3",

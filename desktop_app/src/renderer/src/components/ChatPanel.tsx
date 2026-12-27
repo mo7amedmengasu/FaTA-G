@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Markdown from './Markdown'
+import { basename } from '../lib/format'
 import type { AgentEvent, AgentStatus, Attachment, ReportJson } from '../lib/types'
 
 type Step = { id: string; name: string; status: 'running' | 'done' | 'failed'; detail?: string }
@@ -29,15 +30,21 @@ const TOOL_LABELS: Record<string, string> = {
   query_report: 'Reading report'
 }
 
+/**
+ * The assistant runs its own analyses and is not given the report shown in the
+ * main panel, so the greeting must not invite questions about it. Offering to
+ * discuss results it cannot see is the quickest way to get an answer invented.
+ */
 function greeting(report: ReportJson | null): string {
-  if (!report)
-    return (
-      'Drop a .bench file here or name a bundled circuit, and ask me to generate test patterns. ' +
-      'I run the real engine — every number I quote comes from an actual run.'
-    )
+  const opening =
+    'Drop a .bench file here or name a bundled circuit, and ask me to generate test patterns. ' +
+    'I run the real engine — every number I quote comes from a run I made myself.'
+  if (!report) return opening
   return (
-    `The panel on the left is showing ${report.circuit.netlist}. Ask me about its coverage, its ` +
-    'redundant faults, or have me try a different algorithm on it.'
+    opening +
+    `\n\nThe ${basename(report.circuit.netlist)} results in the main panel came from the Run ` +
+    'button and are not shared with me. Attach that netlist or name it, and I will analyse it ' +
+    'here.'
   )
 }
 

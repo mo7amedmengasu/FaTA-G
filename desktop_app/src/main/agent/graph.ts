@@ -8,6 +8,14 @@ import type { DynamicStructuredTool } from '@langchain/core/tools'
 import { SYSTEM_PROMPT } from './prompt'
 import type { AgentEvent, AgentSettings, Attachment } from './types'
 
+/** What the model is told about an attachment: facts, never the netlist text. */
+interface LoadedNetlist {
+  name: string
+  handle: string
+  circuit: Record<string, number>
+  faults: Record<string, number | string>
+}
+
 export interface AgentEnvironment {
   /** Absolute path to the compiled MCP server entry point. */
   serverEntry: string
@@ -28,6 +36,7 @@ export class FatagAgent {
   private readonly adapter: MCPAdapter
   private readonly checkpointer = new MemorySaver()
   private agent: ReturnType<typeof createAgent> | null = null
+  private loadedTools: DynamicStructuredTool[] = []
   private toolNames: string[] = []
   private readonly thread = `fatag-${Date.now()}`
 
@@ -68,6 +77,7 @@ export class FatagAgent {
 
   private async connect(): Promise<void> {
     const tools = (await this.adapter.getTools('fatag')) as DynamicStructuredTool[]
+    this.loadedTools = tools
     this.toolNames = tools.map((tool) => tool.name)
     if (!this.settings.apiKey) return // Tools are live; the model is not configured yet.
 
@@ -94,10 +104,43 @@ export class FatagAgent {
     return this.agent !== null
   }
 
+  private tool(name: string): DynamicStructuredTool {
+    const found = this.loadedTools.find((entry) => bareName(entry.name) === name)
+    if (!found) throw new Error(`the MCP server does not provide ${name}`)
+    return found
+  }
+
+  /**
+   * Load one attached netlist through the MCP server directly, over this
+   * agent's own connection, before the model is involved.
+   *
+   * The file's bytes are handed to the engine exactly as they arrived and never
+   * enter the conversation. Passing a netlist through the model as text would
+   * make the circuit only as accurate as the model's transcription of it, and a
+   * single altered character is a different circuit analysed without complaint.
+   */
+  private async load(file: Attachment): Promise<LoadedNetlist> {
+    const raw = await this.tool('load_netlist').invoke({
+      content: file.content,
+      name: file.name
+    })
+    const summary = JSON.parse(String(raw)) as {
+      netlist_handle: string
+      circuit: Record<string, number>
+      faults: Record<string, number | string>
+    }
+    return {
+      name: file.name,
+      handle: summary.netlist_handle,
+      circuit: summary.circuit,
+      faults: summary.faults
+    }
+  }
+
   /**
    * Run one turn, yielding tokens and tool activity as they happen. Attachments
-   * are inlined into the message as netlist content so the model loads them
-   * through `load_netlist` rather than being handed a filesystem path.
+   * are loaded first and reach the model as a handle plus circuit statistics;
+   * the netlist text itself is never put in the conversation.
    */
   async *send(text: string, attachments: Attachment[] = []): AsyncGenerator<AgentEvent> {
     if (!this.agent) {
@@ -105,16 +148,49 @@ export class FatagAgent {
         type: 'error',
         message: 'No model is configured. Add an OpenAI API key to use the assistant.'
       }
+      yield { type: 'done' }
       return
     }
 
-    let content = text
+    const loaded: LoadedNetlist[] = []
     for (const file of attachments) {
+      const id = `attachment-${loaded.length}-${Date.now()}`
+      yield { type: 'tool', id, name: 'load_netlist', status: 'running', detail: file.name }
+      try {
+        loaded.push(await this.load(file))
+      } catch (error) {
+        // A netlist that will not parse is the user's problem to fix, not
+        // something to ask a model about: report the engine's own diagnostic
+        // and stop before spending a turn.
+        const message = engineDiagnostic(error)
+        yield { type: 'tool', id, name: 'load_netlist', status: 'failed', detail: message }
+        yield { type: 'error', message: `${file.name} could not be loaded. ${message}` }
+        yield { type: 'done' }
+        return
+      }
+      yield {
+        type: 'tool',
+        id,
+        name: 'load_netlist',
+        status: 'done',
+        detail: `${file.name} (${loaded[loaded.length - 1].handle})`
+      }
+    }
+
+    let content = text
+    if (loaded.length) {
+      const described = loaded.map((entry) =>
+        `- ${entry.name}: netlist_handle ${entry.handle}; ` +
+        `${entry.circuit.primary_inputs} primary inputs, ` +
+        `${entry.circuit.primary_outputs} primary outputs, ` +
+        `${entry.circuit.gates} gates, ${entry.circuit.nets} nets, ` +
+        `${entry.circuit.lines} lines, maximum depth ${entry.circuit.levels_max_depth}; ` +
+        `${entry.faults.collapsed} collapsed faults of ${entry.faults.uncollapsed} ` +
+        `(${entry.faults.collapsing_method})`)
       content +=
-        `\n\n--- attached netlist: ${file.name} ---\n` +
-        'Load this with load_netlist, passing the text below as `content` and ' +
-        `"${file.name}" as \`name\`.\n` +
-        '```\n' + file.content + '\n```'
+        '\n\nThe following netlists were attached and have already been loaded for you. ' +
+        'Use these handles directly; do not call load_netlist for them.\n' +
+        described.join('\n')
     }
 
     const seen = new Map<string, string>()
@@ -164,6 +240,17 @@ export class FatagAgent {
   async close(): Promise<void> {
     await this.adapter.close().catch(() => undefined)
   }
+}
+
+/**
+ * Unwrap the engine's diagnostic from the adapter's ToolException, which reads
+ * "MCP tool 'x' on server 'y' returned an error: error: E05 at line 3: ...".
+ * The user needs the part that names the line, not the plumbing around it.
+ */
+function engineDiagnostic(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  const match = /returned an error:\s*(?:error:\s*)?([\s\S]+)$/.exec(text)
+  return (match ? match[1] : text).trim()
 }
 
 /**

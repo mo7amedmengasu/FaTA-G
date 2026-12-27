@@ -4,7 +4,7 @@ import { createRequire } from 'module'
 import { join, resolve } from 'path'
 
 import { FatagAgent, type AgentEnvironment } from './graph'
-import type { AgentSettings, AgentStatus, Attachment } from './types'
+import type { AgentEvent, AgentSettings, AgentStatus, Attachment } from './types'
 import { locateTool } from '../engine'
 
 const DEFAULT_MODEL = 'gpt-4o-mini'
@@ -191,17 +191,24 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
       if (busy) return { accepted: false, reason: 'a turn is already in progress' }
       busy = true
       cancelled = false
+      // The renderer clears its spinner on 'done', so every exit from this
+      // handler has to produce exactly one -- including the paths where the
+      // turn ends before the model is ever called.
+      let finished = false
+      const send = (event: AgentEvent): void => {
+        if (event.type === 'done') finished = true
+        emit(event)
+      }
       try {
         const live = await ensure()
         for await (const event of live.send(payload.text, payload.attachments ?? [])) {
           if (cancelled) break
-          emit(event)
+          send(event)
         }
-        if (cancelled) emit({ type: 'done' })
       } catch (error) {
-        emit({ type: 'error', message: (error as Error).message })
-        emit({ type: 'done' })
+        send({ type: 'error', message: (error as Error).message })
       } finally {
+        if (!finished) send({ type: 'done' })
         busy = false
       }
       return { accepted: true }
