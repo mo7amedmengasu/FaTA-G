@@ -102,6 +102,13 @@ int main(int argc, char* argv[])
                      "n = NOT(a)\nz = BUFF(n)\n"));
         oracle(parse("INPUT(a)\nINPUT(b)\nINPUT(c)\nOUTPUT(z)\n"
                      "n = NAND(a,b)\nm = NOR(a,c)\nz = OR(n,m)\n"));
+        // Fanout-free, so FAN's structural pass classifies every internal line
+        // as free. The free line h nevertheless lies in the output cone of s,
+        // and must carry the fault effect: deciding a single value on it rules
+        // out both D and D-bar and turns a testable fault into a false
+        // redundancy. See the free/head note in fan/engine.hpp.
+        oracle(parse("INPUT(s)\nINPUT(b)\nINPUT(c)\nOUTPUT(z)\n"
+                     "h = XOR(s,b)\nz = AND(h,c)\n"));
         std::minstd_rand random(7);
         const char* gateTypes[] = {"AND", "OR", "NAND", "NOR", "XOR", "XNOR",
                                    "NOT", "BUFF"};
@@ -161,6 +168,44 @@ int main(int argc, char* argv[])
                 continue; // A duplicate OUTPUT draw; the next trial covers it.
             }
         }
+        // Fanout-free circuits specifically. The sweeps above draw inputs at
+        // random from every earlier net, so they almost always produce fanout
+        // and leave most lines bound; a bug in how free and head lines interact
+        // with the fault cone hides there. Here every net is consumed exactly
+        // once, so the whole circuit is one tree and nothing is bound at all.
+        std::minstd_rand treeRandom(20261227);
+        const char* treeGates[] = {"AND", "OR", "NAND", "NOR", "XOR", "XNOR"};
+        for (int trial = 0; trial < 200; ++trial) {
+            const std::size_t inputs = 3 + treeRandom() % 4; // 3..6 primary inputs
+            std::ostringstream source;
+            std::vector<std::string> pool;
+            for (std::size_t i = 0; i < inputs; ++i) {
+                pool.push_back(std::string(1, char('a' + i)));
+                source << "INPUT(" << pool.back() << ")\n";
+            }
+            std::ostringstream body;
+            std::size_t gate = 0;
+            while (pool.size() > 1) {
+                const std::size_t fanin = std::min<std::size_t>(2 + treeRandom() % 2, pool.size());
+                const std::string name = "n" + std::to_string(++gate);
+                body << name << " = " << treeGates[treeRandom() % 6] << '(';
+                for (std::size_t i = 0; i < fanin; ++i) {
+                    // Draw without replacement: a net consumed here can never be
+                    // consumed again, which is what keeps the circuit fanout-free.
+                    const std::size_t pick = treeRandom() % pool.size();
+                    body << (i ? "," : "") << pool[pick];
+                    pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(pick));
+                }
+                body << ")\n";
+                pool.push_back(name);
+            }
+            source << "OUTPUT(" << pool.front() << ")\n";
+            const std::string whole = source.str() + body.str();
+            std::istringstream text(whole);
+            g_source = whole;
+            oracle(fatag::CircuitBuilder::build(fatag::parseNetlist(text)));
+        }
+
         std::ifstream in(argv[1]);
         if (!in) throw std::runtime_error("cannot read c17");
         const auto c17 = fatag::CircuitBuilder::build(fatag::parseNetlist(in));

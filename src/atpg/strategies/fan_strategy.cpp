@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace fatag {
@@ -302,6 +303,52 @@ struct Solver {
     }
 };
 
+// Structure::compute classifies lines from the fault-free circuit alone, so a
+// free or head line may still lie inside the fault's output cone. Such a line
+// has to carry the fault effect, but backtrace stops on free and head lines and
+// Engine::decide asserts a single value there, unifying the good and faulty
+// sides. That rules out both D and D-bar, both polarities of the decision then
+// conflict, and the search reports a testable fault as redundant.
+//
+// Reclassifying the cone as bound keeps the search out of it. The result is
+// specific to one fault, so it must only ever be applied to a Structure owned
+// by this call -- never to a shared or cached copy.
+void bindFaultCone(const Circuit& circuit, const Fault& fault, Structure& structure)
+{
+    // A primary-output tap drives no gate, so it has no cone to speak of.
+    if (std::get_if<PrimaryOutputBranch>(&fault.site)) return;
+    const auto* stem = std::get_if<NetStem>(&fault.site);
+    const auto* branch = std::get_if<GateInputBranch>(&fault.site);
+    // A branch fault corrupts one pin only, so its cone starts at the output of
+    // the gate it feeds; the stem itself stays outside and keeps one value.
+    const NetId origin = stem ? stem->net : circuit.gates[branch->sink.gate].output;
+
+    // Tracked separately from lineType: a cone net that compute() already called
+    // bound still has to be walked through, or the cone would stop short.
+    std::vector<char> inCone(circuit.nets.size(), 0);
+    std::vector<NetId> cone{origin};
+    inCone[origin] = 1;
+    for (std::size_t i = 0; i < cone.size(); ++i)
+        for (const InputPin& pin : circuit.nets[cone[i]].fanout) {
+            const NetId driven = circuit.gates[pin.gate].output;
+            if (inCone[driven]) continue;
+            inCone[driven] = 1;
+            cone.push_back(driven);
+        }
+    for (NetId net : cone) structure.lineType[net] = LineType::Bound;
+
+    // A free line feeding a gate that has just become bound is now a head line:
+    // the search may still decide on it, and justification stops there.
+    for (NetId net = 0; net < circuit.nets.size(); ++net) {
+        if (structure.lineType[net] != LineType::Free) continue;
+        for (const InputPin& pin : circuit.nets[net].fanout)
+            if (structure.lineType[circuit.gates[pin.gate].output] == LineType::Bound) {
+                structure.lineType[net] = LineType::Head;
+                break;
+            }
+    }
+}
+
 } // namespace
 
 FaultATPGResult FANStrategy::generate(const Circuit& circuit, const Fault& fault,
@@ -310,6 +357,8 @@ FaultATPGResult FANStrategy::generate(const Circuit& circuit, const Fault& fault
     const auto started = std::chrono::steady_clock::now();
     Structure structure;
     structure.compute(circuit);
+    // `structure` is local to this call, so narrowing it to this fault is safe.
+    bindFaultCone(circuit, fault, structure);
 
     FaultATPGResult result;
     result.attempted = true;

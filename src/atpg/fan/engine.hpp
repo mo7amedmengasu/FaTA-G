@@ -16,9 +16,18 @@ namespace fatag::fan {
 // the fanin cone of a free line is a fanout-free tree, so any value on it can
 // be justified from the primary inputs and that justification can never
 // conflict with anything outside the cone.
+//
+// This argument holds only OUTSIDE the fault's output cone. Inside the cone a
+// line carries a good and a faulty value, and the search must be free to put D
+// or D-bar on it; deciding a single value there unifies the two sides and can
+// turn a testable fault into a false redundancy. Compute() sees the fault-free
+// circuit only, so callers must reclassify the cone as bound for the fault at
+// hand -- FANStrategy::generate does this through bindFaultCone().
 enum class LineType : unsigned char { Free, Head, Bound };
 
 // Circuit facts that do not depend on the fault, computed once per run.
+// lineType is the exception: compute() fills it from structure alone, and it is
+// only valid once narrowed to the current fault's cone, as described above.
 struct Structure {
     std::vector<LineType> lineType;
     std::vector<std::size_t> cc0, cc1;          // Cost of justifying 0 / 1.
