@@ -1,1 +1,10 @@
-export type { ReportJson, RunConfig, RunResult, ToolError, Bucket } from '../../../main/types'
+export type {
+  AgentEvent,
+  AgentStatus,
+  Attachment,
+  Bucket,
+  ReportJson,
+  RunConfig,
+  RunResult,
+  ToolError
+} from '../../../main/types'

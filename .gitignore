@@ -31,8 +31,11 @@
 *.pdb
 /a.out
 
-# Crash and sanitizer leftovers
-core
+# Crash and sanitizer leftovers. `core` is anchored to the repository root: left
+# unanchored it also matches any directory named core, which silently excluded
+# ai_agent/src/core.
+/core
+core.[0-9]*
 vgcore.*
 *.tmp
 
@@ -86,3 +89,8 @@ Thumbs.db
 /desktop_app/out/
 /desktop_app/dist/
 *.tsbuildinfo
+
+# MCP server package: dependencies and compiled output. The desktop app links
+# this package by path, so dist/ is a build artefact of `npm run agent:build`.
+/ai_agent/node_modules/
+/ai_agent/dist/

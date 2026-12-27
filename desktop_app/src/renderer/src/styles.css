@@ -547,3 +547,152 @@ body.resizing .chat-rail { pointer-events: none; }
 /* Widths are driven from React, so drop the fixed ones. */
 .rail { width: auto; }
 .chat-rail { width: auto; }
+
+/* ---- assistant -------------------------------------------------------- */
+
+.chat-setup {
+  padding: 12px 14px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-setup .field-label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
+.chat-setup-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+
+.chat-note { font-size: 10.5px; line-height: 1.5; color: var(--text-dim); }
+
+/* A drop target has to announce itself, or a dragged netlist looks ignored. */
+.chat-log.dropping {
+  outline: 1px dashed var(--accent);
+  outline-offset: -6px;
+  background: var(--accent-soft);
+}
+
+.msg.failed { border-color: var(--bad); color: var(--bad); }
+
+/* Tool activity: the engine can run for seconds, so each call is shown as it
+   happens rather than hidden behind a single spinner. */
+.tool-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 2px 0;
+}
+
+.tool-step .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.tool-step.running .dot { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+.tool-step.done .dot { background: var(--ok); }
+.tool-step.failed .dot { background: var(--bad); }
+.tool-step.failed { color: var(--bad); }
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+.chat-attachments {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px 14px 0;
+}
+
+.chip-file {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 10.5px;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-3);
+  color: var(--text-dim);
+}
+
+.chip-file button {
+  background: none; border: none; cursor: pointer;
+  color: var(--text-faint); font-size: 13px; line-height: 1;
+  padding: 0;
+}
+
+.chip-file button:hover { color: var(--bad); }
+
+/* The Send button must not inherit the full-width Run-button style, and the
+   input needs min-width:0 so a flex row can actually shrink it. */
+.chat-input input { flex: 1; min-width: 0; }
+.chat-input .btn { width: auto; flex-shrink: 0; padding: 7px 14px; }
+
+/* ---- markdown in assistant replies ------------------------------------ */
+
+/* Replies carry tables, so they get the full bubble width. */
+.msg.bot { max-width: 100%; }
+
+.md { font-size: 12px; line-height: 1.5; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 8px; }
+.md strong { color: var(--text); font-weight: 600; }
+.md em { color: var(--text-dim); }
+
+.md ul, .md ol { margin: 0 0 8px; padding-left: 18px; }
+.md li { margin: 2px 0; }
+.md li::marker { color: var(--text-faint); }
+
+.md h1, .md h2, .md h3, .md h4 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 12px 0 6px;
+  color: var(--text);
+}
+
+.md code {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+.md pre {
+  margin: 0 0 8px;
+  padding: 9px 10px;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow-x: auto;
+}
+.md pre code { background: none; border: none; padding: 0; font-size: 11px; }
+
+.md blockquote {
+  margin: 0 0 8px;
+  padding-left: 9px;
+  border-left: 2px solid var(--line);
+  color: var(--text-dim);
+}
+
+.md a { color: var(--accent); }
+
+.md-table-wrap { overflow-x: auto; margin: 0 0 8px; }
+.md table { border-collapse: collapse; font-size: 11px; width: 100%; }
+.md th, .md td {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+.md th { background: var(--surface-3); font-weight: 600; color: var(--text-dim); }
+/* Measurements read best right-aligned and monospaced, as in the Results tables. */
+.md td:not(:first-child) { font-family: var(--mono); text-align: right; }
+
+.md hr { border: none; border-top: 1px solid var(--line); margin: 10px 0; }

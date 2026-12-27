@@ -2,7 +2,8 @@
   "include": [
     "src/renderer/src/**/*",
     "src/preload/index.ts",
-    "src/main/types.ts"
+    "src/main/types.ts",
+    "src/main/agent/types.ts"
   ],
   "compilerOptions": {
     "composite": true,

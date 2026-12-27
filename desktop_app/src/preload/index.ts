@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { RunConfig, RunResult } from '../main/types'
+import type { AgentEvent, AgentStatus, Attachment, RunConfig, RunResult } from '../main/types'
 
 // The renderer gets no filesystem and no child-process access of its own; every
 // capability it needs is an explicit function on this surface.
@@ -31,7 +31,28 @@ const api = {
     vectors?: string
   }): Promise<RunResult> => ipcRenderer.invoke('tool:run', payload),
   save: (contents: string, suggested: string): Promise<string | null> =>
-    ipcRenderer.invoke('file:save', { contents, suggested })
+    ipcRenderer.invoke('file:save', { contents, suggested }),
+
+  // The assistant. `agentSend` resolves as soon as the turn is accepted; the
+  // answer itself arrives through `onAgentEvent`.
+  agentStatus: (): Promise<AgentStatus> => ipcRenderer.invoke('agent:status'),
+  agentConfigure: (settings: {
+    apiKey?: string
+    model?: string
+    baseUrl?: string
+  }): Promise<AgentStatus> => ipcRenderer.invoke('agent:configure', settings),
+  agentSend: (
+    text: string,
+    attachments?: Attachment[]
+  ): Promise<{ accepted: boolean; reason?: string }> =>
+    ipcRenderer.invoke('agent:send', { text, attachments }),
+  agentCancel: (): Promise<boolean> => ipcRenderer.invoke('agent:cancel'),
+  agentReset: (): Promise<boolean> => ipcRenderer.invoke('agent:clear'),
+  onAgentEvent: (handler: (event: AgentEvent) => void): (() => void) => {
+    const listener = (_e: unknown, event: AgentEvent): void => handler(event)
+    ipcRenderer.on('agent:event', listener)
+    return () => ipcRenderer.removeListener('agent:event', listener)
+  }
 }
 
 contextBridge.exposeInMainWorld('fatag', api)

@@ -7,6 +7,9 @@ export default defineConfig({
   preload: { plugins: [externalizeDepsPlugin()] },
   renderer: {
     resolve: { alias: { '@': resolve('src/renderer/src') } },
+    // electron-vite leaves the renderer unminified by default; the markdown
+    // stack (unified/remark/micromark) makes that worth turning on.
+    build: { minify: true },
     plugins: [react()]
   }
 })

@@ -3,7 +3,11 @@ import { join } from 'path'
 import { readFileSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { locateTool, runTool } from './engine'
+import { registerAgentIpc } from './agent/host'
 import type { RunConfig } from './types'
+
+/** The agent streams events to whichever window is current. */
+let mainWindow: BrowserWindow | null = null
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -25,6 +29,10 @@ function createWindow(): void {
     }
   })
 
+  mainWindow = window
+  window.on('closed', () => {
+    if (mainWindow === window) mainWindow = null
+  })
   window.on('ready-to-show', () => window.show())
   // Keep the renderer's maximise/restore icon in step with the real state,
   // including changes the window manager makes on its own.
@@ -126,6 +134,9 @@ app.whenReady().then(() => {
       return result.filePath
     }
   )
+
+  const disposeAgent = registerAgentIpc(() => mainWindow)
+  app.on('will-quit', () => void disposeAgent())
 
   createWindow()
   app.on('activate', () => {

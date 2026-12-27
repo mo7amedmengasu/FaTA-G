@@ -10,7 +10,7 @@ Node is installed through nvm and is not on the default `PATH`, so export it fir
 
 ```sh
 export PATH="$HOME/.nvm/versions/node/v22.24.0/bin:$PATH"
-cd desktop_app
+cd ai_agent && npm install && cd ../desktop_app
 npm install
 npm run dev
 ```
@@ -59,35 +59,64 @@ reproducible across machines when that has not happened.
 
 ## The assistant panel
 
-The right-hand panel is a working chat interface with no model behind it. Everything it needs
-passes through one function:
+The right-hand panel is an agent that drives the real engine. Drop a `.bench` file onto it, or name
+a bundled circuit, and ask it to generate test patterns; it runs `fata-g` and reports what actually
+came back.
 
-```ts
-export type Responder = (question: string, report: ReportJson | null) => Promise<string>
+```
+ChatPanel  --ipc-->  main process  --LangGraph-->  MCP client
+                                                      |  stdio
+                                              ai_agent MCP server
+                                                      |  spawn
+                                                   fata-g
 ```
 
-`ChatPanel` takes that as its optional `respond` prop and falls back to a placeholder that explains
-it is not connected. To wire up a real backend, pass your own responder from `App.tsx`:
+The model reaches the engine only through the six tools the MCP server publishes. It gets no shell,
+no filesystem path and no spawn of its own — see `../ai_agent/README.md` for the tool surface and
+the guards around it. The agent cannot change what the main view shows either: the Run button and
+the assistant are independent front doors to the same engine, so an answer in the chat never
+rewrites the panel you are reading.
 
-```tsx
-<ChatPanel report={outcome?.report ?? null} respond={myResponder} />
-```
+### Setting it up
 
-The current report is handed to the responder on every call, so the model can be given the actual
-coverage numbers as context. Nothing else in the component needs to change.
+The assistant needs an OpenAI API key. Open **Settings** in the panel header, paste the key and
+choose a model. The key is encrypted with the operating system's credential store
+(Electron `safeStorage`) and written to the application's user-data directory; if the system has no
+secure store, it is kept in memory for the session only and never written in the clear. Setting
+`OPENAI_API_KEY` in the environment also works for development.
+
+### What it will and will not say
+
+The system prompt in `src/main/agent/prompt.ts` is built from the measured results in
+`reports/all_benchmarks_atpg_comparison_optimized.md`, so the model's advice about algorithm choice
+reflects the benchmarks rather than its own priors. It is instructed to quote only numbers that
+appear in a tool result, and the tools return summaries rather than raw reports — a full c7552
+report is about 704,000 tokens, so there is nothing to be gained by handing it over and a great
+deal to be lost.
+
+The assistant never computes anything. It chooses which tool to call; the C++ engine does the
+analysis. That confines any model error to flag selection and prose.
 
 ## Layout
 
 ```
 src/main/        Electron main process
-  types.ts       Report shapes, mirroring schema/fatag-report.schema.json
-  engine.ts      Locates the executable, builds its arguments, parses diagnostics
+  types.ts       Re-exports the report shapes from the shared engine core
+  engine.ts      Electron adapter over @fatag/mcp/core (locate, run, diagnostics)
   index.ts       Window creation and the IPC surface
+  agent/
+    graph.ts     LangGraph agent, MCP client, event stream
+    host.ts      Agent lifecycle, API-key storage, agent IPC
+    prompt.ts    System prompt, grounded in the measured benchmark results
+    types.ts     Event and status shapes shared with the renderer
 src/preload/     contextBridge bridge; the renderer gets no direct filesystem or process access
 src/renderer/    React interface
   components/    ConfigPanel, Results, ChatPanel
   lib/           Shared types and formatting
 ```
+
+`npm run dev` and `npm run build` both run `npm run agent:build` first, which compiles the
+`ai_agent` package the main process links against.
 
 The renderer never touches the filesystem or spawns anything. Every capability is an explicit
 function on the preload surface, and the window runs with `contextIsolation` on and
