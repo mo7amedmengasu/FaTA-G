@@ -15,19 +15,11 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { FatagAgent } from './agent-bundle.mjs'
+import { join } from 'node:path'
+import { REPO as repo, makeAgent, reporter } from './helpers.mjs'
 
-// Resolved from this file, so the test runs from any checkout.
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const captured = []
-let failures = 0
-
-function check(ok, label, detail = '') {
-  console.log(`${ok ? '  PASS' : '  FAIL'}  ${label}${detail ? ' :: ' + detail : ''}`)
-  if (!ok) failures++
-}
+const { check, done } = reporter()
 
 // ---- mock model: records requests, answers with plain text, no tool calls ----
 let completion = 0
@@ -53,15 +45,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(8731, r))
 
 const workspace = mkdtempSync(join(tmpdir(), 'attach-test-'))
-const agent = await FatagAgent.create(
-  { apiKey: 'mock', model: 'mock', baseUrl: 'http://127.0.0.1:8731/v1' },
-  {
-    serverEntry: `${repo}/ai_agent/dist/server/index.js`,
-    binary: `${repo}/build/release/fata-g`,
-    benchmarkRoots: [`${repo}/benchmarks`],
-    workspaceRoot: workspace
-  }
-)
+const agent = await makeAgent({ port: 8731, model: 'mock', workspaceRoot: workspace })
 
 const drain = async (text, attachments) => {
   const events = []
@@ -133,5 +117,4 @@ check(!bad.some((e) => e.type === 'token'), 'no model tokens were produced')
 
 await agent.close()
 server.close()
-console.log(failures ? `\n${failures} check(s) FAILED` : '\nall checks passed')
-process.exit(failures ? 1 : 0)
+done()

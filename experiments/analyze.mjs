@@ -7,7 +7,9 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MISTAKE_TYPES, RESULTS, loadConfig, parseCsv } from './lib.mjs'
+import {
+  MISTAKE_TYPES, RESULTS, bootstrapInterval, byQuestion, loadConfig, parseCsv
+} from './lib.mjs'
 
 const YES_NO = ['yes', 'no']
 const need = (file) => {
@@ -84,86 +86,22 @@ const pct = (x) => `${(x * 100).toFixed(1)}%`
 
 /** A question is consistent when all of its repeats are correct. */
 function consistency(rows) {
-  const byQuestion = new Map()
-  for (const r of rows) {
-    if (!byQuestion.has(r.question_id)) byQuestion.set(r.question_id, [])
-    byQuestion.get(r.question_id).push(r)
-  }
-  const all = [...byQuestion.values()]
-  return { value: all.filter((rs) => rs.every((r) => r.correct)).length / (all.length || 1),
-           questions: all.length }
-}
-
-/**
- * Resampling questions, not answers.
- *
- * The three repeats of one question are not independent observations: they
- * share a question, a circuit and a prompt. Resampling answers would treat
- * them as three and report an interval narrower than the evidence supports,
- * so a question is drawn whole, with its repeats attached.
- */
-function bootstrap(rows, statistic, { draws = 2000, seed = 1 } = {}) {
-  const byQuestion = new Map()
-  for (const r of rows) {
-    if (!byQuestion.has(r.question_id)) byQuestion.set(r.question_id, [])
-    byQuestion.get(r.question_id).push(r)
-  }
-  const groups = [...byQuestion.values()]
-  if (!groups.length) return { low: 0, high: 0 }
-  let state = seed >>> 0
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  const samples = []
-  for (let d = 0; d < draws; d++) {
-    const drawn = []
-    for (let i = 0; i < groups.length; i++)
-      drawn.push(...groups[Math.floor(next() * groups.length)])
-    samples.push(statistic(drawn))
-  }
-  samples.sort((a, b) => a - b)
+  const groups = byQuestion(rows)
   return {
-    low: samples[Math.floor(0.025 * samples.length)],
-    high: samples[Math.floor(0.975 * samples.length)]
+    value: groups.filter((rs) => rs.every((r) => r.correct)).length / (groups.length || 1),
+    questions: groups.length
   }
 }
 
-/** The same resample applied to both models at once, for their difference. */
-function bootstrapDifference(rows, statistic, left, right, { draws = 2000, seed = 7 } = {}) {
-  const byQuestion = new Map()
-  for (const r of rows) {
-    if (!byQuestion.has(r.question_id)) byQuestion.set(r.question_id, [])
-    byQuestion.get(r.question_id).push(r)
-  }
-  const groups = [...byQuestion.values()]
-  let state = seed >>> 0
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  const samples = []
-  for (let d = 0; d < draws; d++) {
-    const drawn = []
-    for (let i = 0; i < groups.length; i++)
-      drawn.push(...groups[Math.floor(next() * groups.length)])
-    samples.push(
+/** The same resample applied to both models, so their difference is paired. */
+const bootstrapDifference = (rows, statistic, left, right, options) =>
+  bootstrapInterval(
+    rows,
+    (drawn) =>
       statistic(drawn.filter((r) => r.model === left)) -
-        statistic(drawn.filter((r) => r.model === right))
-    )
-  }
-  samples.sort((a, b) => a - b)
-  return {
-    low: samples[Math.floor(0.025 * samples.length)],
-    high: samples[Math.floor(0.975 * samples.length)]
-  }
-}
+      statistic(drawn.filter((r) => r.model === right)),
+    { seed: 7, ...options }
+  )
 
 /** Cohen's kappa: agreement past what two markers would reach by chance. */
 function kappa(pairs) {
@@ -201,7 +139,7 @@ const csv = [['scope', 'model', 'n', 'accuracy', 'ci_low', 'ci_high', 'serious_r
                'right_tool_rate', 'consistency', 'mean_tokens', 'mean_cost_usd', 'mean_seconds']]
 for (const model of models) {
   const rows = marks.filter((m) => m.model === model)
-  const ci = bootstrap(rows, accuracy)
+  const ci = bootstrapInterval(rows, accuracy)
   const cons = consistency(rows)
   lines.push(
     `| ${model} | ${pct(accuracy(rows))} | ${pct(ci.low)} – ${pct(ci.high)} | ` +
@@ -236,7 +174,7 @@ for (const category of categories)
   for (const model of models) {
     const rows = marks.filter((m) => m.category === category && m.model === model)
     if (!rows.length) continue
-    const ci = bootstrap(rows, accuracy)
+    const ci = bootstrapInterval(rows, accuracy)
     const cons = consistency(rows)
     lines.push(
       `| ${category} | ${model} | ${rows.length} | ${pct(accuracy(rows))} | ` +

@@ -6,7 +6,12 @@ import { fileURLToPath } from 'node:url'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO = resolve(HERE, '..')
-export const RESULTS = join(HERE, 'results')
+/**
+ * Where output goes. Overridable so the tests write somewhere disposable:
+ * they used to borrow the real directory and put it back afterwards, which
+ * works until a test crashes between the two and takes the experiment with it.
+ */
+export const RESULTS = process.env.FATAG_EXPERIMENT_RESULTS ?? join(HERE, 'results')
 export const RAW = join(RESULTS, 'raw.jsonl')
 export const BUNDLE = join(REPO, 'desktop_app/test/agent-bundle.mjs')
 
@@ -78,16 +83,24 @@ export function loadConfig() {
   return config
 }
 
-/** Deterministic shuffle, so the order is fixed by the seed and reproducible. */
-export function seededShuffle(items, seed) {
+/**
+ * A small deterministic generator (mulberry32), so every ordering and every
+ * resample is reproducible from its seed alone.
+ */
+export function rng(seed) {
   let state = seed >>> 0
-  const next = () => {
+  return () => {
     state = (state + 0x6d2b79f5) >>> 0
     let t = state
     t = Math.imul(t ^ (t >>> 15), t | 1)
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+/** Deterministic shuffle, so the order is fixed by the seed and reproducible. */
+export function seededShuffle(items, seed) {
+  const next = rng(seed)
   const out = [...items]
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(next() * (i + 1))
@@ -141,6 +154,46 @@ export function costOf(tokens, prices) {
   const input = ((tokens?.input ?? 0) / 1e6) * prices.input
   const output = ((tokens?.output ?? 0) / 1e6) * prices.output
   return Number((input + output).toFixed(6))
+}
+
+/**
+ * Rows grouped by question.
+ *
+ * The three repeats of one question share a question, a circuit and a prompt,
+ * so they are one observation for resampling, not three.
+ */
+export function byQuestion(rows) {
+  const groups = new Map()
+  for (const row of rows) {
+    if (!groups.has(row.question_id)) groups.set(row.question_id, [])
+    groups.get(row.question_id).push(row)
+  }
+  return [...groups.values()]
+}
+
+/**
+ * A 95% bootstrap interval over a statistic, resampling whole questions.
+ *
+ * `statistic` receives the resampled rows, so a difference between two models
+ * is measured on the same resample as each model's own figure rather than on
+ * two independent ones.
+ */
+export function bootstrapInterval(rows, statistic, { draws = 2000, seed = 1 } = {}) {
+  const groups = byQuestion(rows)
+  if (!groups.length) return { low: 0, high: 0 }
+  const next = rng(seed)
+  const samples = []
+  for (let d = 0; d < draws; d += 1) {
+    const drawn = []
+    for (let i = 0; i < groups.length; i += 1)
+      drawn.push(...groups[Math.floor(next() * groups.length)])
+    samples.push(statistic(drawn))
+  }
+  samples.sort((a, b) => a - b)
+  return {
+    low: samples[Math.floor(0.025 * samples.length)],
+    high: samples[Math.floor(0.975 * samples.length)]
+  }
 }
 
 /** Finished chats, so a stopped run continues instead of repeating work. */

@@ -2,6 +2,24 @@
 
 FaTA-G is a C++17 fault-analysis and test-pattern-generation tool for combinational ISCAS BENCH circuits. The target behavior is defined in `FaTA-G_spec_v2.pdf`. With the default settings it reaches 100% test coverage and 100% ATPG effectiveness with no aborted faults on every ISCAS'85 benchmark, meeting the Section 9.2 targets.
 
+The engine is the project. Everything else here exists to use it, measure it, or
+explain it.
+
+| directory | what it is |
+|---|---|
+| `src/` | the engine: parser, circuit model, fault simulation, and the PODEM, FAN, D-algorithm and SAT searches |
+| `benchmarks/` | the ISCAS-85 circuits |
+| `scripts/` | measurement and schema-checking scripts |
+| `reports/` | measurements produced by those scripts, with the analyses that cite them |
+| `report/` | the written report (LaTeX) |
+| `schema/` | the JSON report schema the engine's output is checked against |
+| `ai_agent/` | an MCP server that exposes the engine as typed tools, usable by any MCP client |
+| `desktop_app/` | a desktop interface (Electron + React) with an assistant that drives the engine through that server |
+| `data/`, `experiments/` | 60 questions and the harness that compares two models on them |
+
+Each of the last three has its own README with its own commands. Start with this
+one: the rest assume a built engine.
+
 ## Build and run on Linux
 
 Requirements: CMake 3.21 or newer, a C++17 compiler, and `make`. From the repository root:

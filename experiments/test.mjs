@@ -5,7 +5,8 @@
  * small example whose answers were worked out by hand.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   HERE, REPO, chatId, costOf, csvCell, loadQuestions, parseCsv, seededShuffle
@@ -16,13 +17,15 @@ const check = (ok, label, detail = '') => {
   console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' :: ' + detail : ''}`)
   if (!ok) failures++
 }
+// Its own directory, so a real experiment in experiments/results is never
+// touched -- not even briefly, and not even if a test throws half way.
+const RESULTS = mkdtempSync(join(tmpdir(), 'fatag-exp-test-'))
+process.env.FATAG_EXPERIMENT_RESULTS = RESULTS
 const node = (args, env = {}) =>
-  execFileSync('node', args, { cwd: REPO, env: { ...process.env, ...env } }).toString()
-
-const RESULTS = join(HERE, 'results')
-const stash = join(HERE, 'results.testbackup')
-if (existsSync(RESULTS)) { rmSync(stash, { recursive: true, force: true })
-  execFileSync('cp', ['-r', RESULTS, stash]) }
+  execFileSync('node', args, {
+    cwd: REPO,
+    env: { ...process.env, FATAG_EXPERIMENT_RESULTS: RESULTS, ...env }
+  }).toString()
 
 // ---------------------------------------------------------------- plan -----
 console.log('\n[1] 360 unique chats are planned')
@@ -205,6 +208,5 @@ check(costOf({ input: 1e6, output: 1e6 }, { input: 2, output: 8 }) === 10,
 check(costOf({ input: 0, output: 0 }, { input: 2, output: 8 }) === 0, 'no tokens costs nothing')
 
 rmSync(RESULTS, { recursive: true, force: true })
-if (existsSync(stash)) { execFileSync('cp', ['-r', stash, RESULTS]); rmSync(stash, { recursive: true, force: true }) }
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nall checks passed')
 process.exit(failures ? 1 : 0)

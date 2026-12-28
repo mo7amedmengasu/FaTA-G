@@ -4,32 +4,14 @@
  * is scripted so the assertions are about the agent and the tools, not about
  * what a particular model happened to decide.
  */
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { startMockModel } from './mock-model.mjs'
-import { FatagAgent } from './agent-bundle.mjs'
+import { makeAgent, reporter } from './helpers.mjs'
 
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const PORT = 8741
-let failures = 0
-
-const check = (ok, label, detail = '') => {
-  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' :: ' + detail : ''}`)
-  if (!ok) failures++
-}
+const { check, done } = reporter()
 
 const mock = await startMockModel(PORT)
-const agent = await FatagAgent.create(
-  { apiKey: 'mock-key', model: 'gpt-4o-mini', baseUrl: `http://127.0.0.1:${PORT}/v1` },
-  {
-    serverEntry: `${repo}/ai_agent/dist/server/index.js`,
-    binary: `${repo}/build/release/fata-g`,
-    benchmarkRoots: [`${repo}/benchmarks`],
-    workspaceRoot: mkdtempSync(join(tmpdir(), 'agent-tasks-'))
-  }
-)
+const agent = await makeAgent({ port: PORT })
 
 const run = async (text) => {
   const events = []
@@ -160,5 +142,4 @@ check(/\d+ unresolved/.test(out.text), 'calls the remainder unresolved, not unte
 
 await agent.close()
 mock.close()
-console.log(failures ? `\n${failures} check(s) FAILED` : '\nall checks passed')
-process.exit(failures ? 1 : 0)
+done()
