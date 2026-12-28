@@ -11,7 +11,11 @@
     "build": "npm run agent:build && electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
-    "test:agent": "esbuild src/main/agent/graph.ts --bundle --platform=node --format=esm --packages=external --outfile=test/agent-bundle.mjs && node test/attachment-integrity.mjs"
+    "test:agent": "esbuild src/main/agent/graph.ts --bundle --platform=node --format=esm --packages=external --outfile=test/agent-bundle.mjs && node test/attachment-integrity.mjs",
+    "test:env": "PROBE_SCENARIO=real electron test/env-precedence.cjs",
+    "test:tasks": "esbuild src/main/agent/graph.ts --bundle --platform=node --format=esm --packages=external --outfile=test/agent-bundle.mjs && node test/agent-tasks.mjs",
+    "test:long": "esbuild src/main/agent/graph.ts --bundle --platform=node --format=esm --packages=external --outfile=test/agent-bundle.mjs && node test/long-run.mjs",
+    "test": "npm run test:agent && npm run test:tasks && npm run test:long"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -21,6 +25,7 @@
     "@langchain/langgraph": "^1.8.2",
     "@langchain/mcp-adapters": "^2.0.3",
     "@langchain/openai": "^1.9.1",
+    "dotenv": "^18.0.10",
     "langchain": "^1.6.14",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",

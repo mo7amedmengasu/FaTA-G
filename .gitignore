@@ -95,5 +95,15 @@ Thumbs.db
 /ai_agent/node_modules/
 /ai_agent/dist/
 
+# Local archive of removed work, kept out of the history on purpose.
+/.attic/
+
 # Bundle built by `npm run test:agent` so the agent can be driven from Node.
 /desktop_app/test/agent-bundle.mjs
+
+# Local secrets. The assistant reads its OpenAI API key from a .env file; that
+# key is a credential and must never be committed. .env.example is the template
+# and is committed deliberately, with no real value in it.
+.env
+.env.*
+!.env.example

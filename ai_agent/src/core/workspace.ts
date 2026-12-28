@@ -144,6 +144,7 @@ export class Workspace {
     return [...this.reports.keys()]
   }
 
+
   /**
    * Materialise the pattern set as a vector file, one pattern per line, in the
    * order and format the engine's own `--vectors` reader accepts.

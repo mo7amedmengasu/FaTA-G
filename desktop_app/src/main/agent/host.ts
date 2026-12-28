@@ -4,11 +4,18 @@ import { createRequire } from 'module'
 import { join, resolve } from 'path'
 
 import { FatagAgent, type AgentEnvironment } from './graph'
+import { loadDotenv, usableKey } from './env'
 import type { AgentEvent, AgentSettings, AgentStatus, Attachment } from './types'
 import { locateTool } from '../engine'
 
 const DEFAULT_MODEL = 'gpt-4o-mini'
+
 const SETTINGS_FILE = (): string => join(app.getPath('userData'), 'assistant.json')
+
+/** Where the active key came from, so the interface can say so. */
+type KeySource = 'env' | 'stored' | null
+let keySource: KeySource = null
+let dotenvPath: string | null = null
 
 interface StoredSettings {
   model: string
@@ -45,21 +52,57 @@ function locateServerEntry(): string | null {
   }
 }
 
+/**
+ * The .env file wins over the key kept in the system credential store, so a
+ * value written there is the one in force. A placeholder or an empty value is
+ * not a key: it falls through to the stored one rather than replacing a
+ * working credential with a string that cannot authenticate.
+ */
 function loadSettings(): AgentSettings {
+  dotenvPath = loadDotenv(app.getAppPath()).path
+  const fromEnv = usableKey(process.env.OPENAI_API_KEY)
+  const envModel = process.env.OPENAI_MODEL?.trim()
+  const envBaseUrl = process.env.OPENAI_BASE_URL?.trim()
+
+  let stored: StoredSettings | null = null
   try {
-    const stored = JSON.parse(readFileSync(SETTINGS_FILE(), 'utf8')) as StoredSettings
-    let apiKey: string | undefined
-    if (stored.key && safeStorage.isEncryptionAvailable()) {
-      apiKey = safeStorage.decryptString(Buffer.from(stored.key, 'base64'))
-    }
-    return { apiKey, model: stored.model || DEFAULT_MODEL, baseUrl: stored.baseUrl }
+    stored = JSON.parse(readFileSync(SETTINGS_FILE(), 'utf8')) as StoredSettings
   } catch {
-    // Falling back to the environment keeps `OPENAI_API_KEY=... npm run dev` working.
-    return { apiKey: process.env.OPENAI_API_KEY, model: DEFAULT_MODEL }
+    stored = null
+  }
+
+  let storedKey: string | undefined
+  if (stored?.key && safeStorage.isEncryptionAvailable()) {
+    try {
+      storedKey = safeStorage.decryptString(Buffer.from(stored.key, 'base64'))
+    } catch {
+      storedKey = undefined
+    }
+  }
+
+  const apiKey = fromEnv ?? storedKey
+  keySource = fromEnv ? 'env' : storedKey ? 'stored' : null
+  return {
+    apiKey,
+    model: envModel || stored?.model || DEFAULT_MODEL,
+    baseUrl: envBaseUrl || stored?.baseUrl
   }
 }
 
+/** A line for the interface explaining where the key came from. */
+function sourceNote(): string | undefined {
+  if (keySource === 'env')
+    return `Using the API key from ${dotenvPath ?? 'the environment'}. ` +
+      'Edit that file to change it; the Settings field is ignored while it is set.'
+  if (keySource === 'stored') return undefined
+  return dotenvPath
+    ? `No usable OPENAI_API_KEY in ${dotenvPath}. Add one there, or enter a key here.`
+    : 'Add an OpenAI API key, or put OPENAI_API_KEY in a .env file.'
+}
+
 function saveSettings(settings: AgentSettings): { persisted: boolean } {
+  // A key supplied by .env is in force regardless of what is stored, so the
+  // stored copy is only ever a fallback.
   const stored: StoredSettings = { model: settings.model, baseUrl: settings.baseUrl }
   let persisted = true
   if (settings.apiKey) {
@@ -78,14 +121,16 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
   let settings = loadSettings()
   let agent: FatagAgent | null = null
   let starting: Promise<FatagAgent> | null = null
-  let cancelled = false
   let busy = false
+  /** Aborting this stops the model call and kills the engine process. */
+  let turn: AbortController | null = null
 
   const environment = (): AgentEnvironment => ({
     serverEntry: locateServerEntry() ?? '',
     binary: locateTool() ?? undefined,
     benchmarkRoots: repositoryRoots().map((root) => join(root, 'benchmarks')),
-    workspaceRoot: join(app.getPath('userData'), 'workspace')
+    workspaceRoot: join(app.getPath('userData'), 'workspace'),
+    logPath: join(app.getPath('userData'), 'assistant-turns.jsonl')
   })
 
   async function ensure(): Promise<FatagAgent> {
@@ -129,7 +174,8 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
         configured: Boolean(settings.apiKey),
         model: settings.model,
         tools: live.tools,
-        message: live.ready ? undefined : 'Add an OpenAI API key to enable the assistant.'
+        message: live.ready ? sourceNote() : sourceNote() ??
+          'Add an OpenAI API key to enable the assistant.'
       }
     } catch (error) {
       return {
@@ -145,12 +191,19 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
   ipcMain.handle(
     'agent:configure',
     async (_e, incoming: { apiKey?: string; model?: string; baseUrl?: string }) => {
+      // A key from .env stays in force: the status line says the Settings field
+      // is ignored while it is set, so it has to actually be ignored. The key
+      // is still stored, so removing .env later leaves a working setup.
+      const typed = incoming.apiKey?.trim()
       settings = {
-        apiKey: incoming.apiKey?.trim() ? incoming.apiKey.trim() : settings.apiKey,
+        apiKey: keySource === 'env' ? settings.apiKey : typed || settings.apiKey,
         model: incoming.model?.trim() || settings.model || DEFAULT_MODEL,
-        baseUrl: incoming.baseUrl?.trim() || undefined
+        baseUrl: incoming.baseUrl?.trim() || settings.baseUrl
       }
-      const { persisted } = saveSettings(settings)
+      const { persisted } = saveSettings({
+        ...settings,
+        apiKey: typed || (keySource === 'stored' ? settings.apiKey : undefined)
+      })
       await restart()
       try {
         const live = await ensure()
@@ -159,9 +212,11 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
           configured: Boolean(settings.apiKey),
           model: settings.model,
           tools: live.tools,
-          message: persisted
-            ? undefined
-            : 'This system has no secure credential store, so the key will be forgotten when the app closes.'
+          message: keySource === 'env'
+            ? sourceNote()
+            : persisted
+              ? undefined
+              : 'This system has no secure credential store, so the key will be forgotten when the app closes.'
         } satisfies AgentStatus
       } catch (error) {
         return {
@@ -181,7 +236,7 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
   })
 
   ipcMain.handle('agent:cancel', () => {
-    cancelled = true
+    turn?.abort()
     return true
   })
 
@@ -190,7 +245,8 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
     async (_e, payload: { text: string; attachments?: Attachment[] }) => {
       if (busy) return { accepted: false, reason: 'a turn is already in progress' }
       busy = true
-      cancelled = false
+      turn = new AbortController()
+      const signal = turn.signal
       // The renderer clears its spinner on 'done', so every exit from this
       // handler has to produce exactly one -- including the paths where the
       // turn ends before the model is ever called.
@@ -201,14 +257,15 @@ export function registerAgentIpc(getWindow: () => BrowserWindow | null): () => P
       }
       try {
         const live = await ensure()
-        for await (const event of live.send(payload.text, payload.attachments ?? [])) {
-          if (cancelled) break
+        for await (const event of live.send(payload.text, payload.attachments ?? [], signal)) {
           send(event)
+          if (signal.aborted) break
         }
       } catch (error) {
-        send({ type: 'error', message: (error as Error).message })
+        if (!signal.aborted) send({ type: 'error', message: (error as Error).message })
       } finally {
         if (!finished) send({ type: 'done' })
+        turn = null
         busy = false
       }
       return { accepted: true }

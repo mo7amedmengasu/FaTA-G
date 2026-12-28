@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AgentEvent, AgentStatus, Attachment, RunConfig, RunResult } from '../main/types'
 
 // The renderer gets no filesystem and no child-process access of its own; every
@@ -16,6 +16,19 @@ const api = {
     const listener = (_e: unknown, state: { maximized: boolean }): void => handler(state)
     ipcRenderer.on('window:state', listener)
     return () => ipcRenderer.removeListener('window:state', listener)
+  },
+
+  /**
+   * The real filesystem path of a dropped File. Electron removed `File.path` in
+   * version 32; this is its replacement, and it has to be called here because
+   * the lookup needs the File object itself, not a copy of it.
+   */
+  getPathForFile: (file: File): string => {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
   },
 
   locateTool: (override?: string): Promise<string | null> =>

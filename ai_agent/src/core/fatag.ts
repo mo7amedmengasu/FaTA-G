@@ -101,6 +101,12 @@ export interface RunOptions {
   killAfterSeconds?: number
   /** Where to keep the report files instead of deleting them. */
   keepReportsIn?: string
+  /**
+   * Aborting kills the engine. Stopping a turn has to stop the work it
+   * started: the child can run for a minute or more, and leaving it behind
+   * burns a core and writes reports nobody will read.
+   */
+  signal?: AbortSignal
 }
 
 export function runTool(options: RunOptions): Promise<RunResult> {
@@ -114,6 +120,16 @@ export function runTool(options: RunOptions): Promise<RunResult> {
   const started = Date.now()
   const ephemeral = keepReportsIn === undefined
 
+  const { signal } = options
+  if (signal?.aborted) {
+    if (ephemeral) rmSync(scratch, { recursive: true, force: true })
+    return Promise.resolve({
+      ok: false,
+      command,
+      error: { code: 'E00', line: 0, message: 'cancelled', raw: '', exitCode: -1 }
+    })
+  }
+
   return new Promise((done) => {
     const child = spawn(binary, args, { windowsHide: true })
     let stderr = ''
@@ -121,12 +137,23 @@ export function runTool(options: RunOptions): Promise<RunResult> {
     const cleanup = (): void => {
       if (ephemeral) rmSync(scratch, { recursive: true, force: true })
     }
+    const onAbort = (): void => {
+      child.kill('SIGKILL')
+      cleanup()
+      finish({
+        ok: false,
+        command,
+        error: { code: 'E00', line: 0, message: 'cancelled', raw: stderr.trim(), exitCode: -1 }
+      })
+    }
     const finish = (result: RunResult): void => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
       done(result)
     }
+    signal?.addEventListener('abort', onAbort, { once: true })
 
     const timer = setTimeout(
       () => {

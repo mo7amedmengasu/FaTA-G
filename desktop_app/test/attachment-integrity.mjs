@@ -15,10 +15,12 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { FatagAgent } from './agent-bundle.mjs'
 
-const repo = '/home/mohamed/FaTA-G/FaTA-G'
+// Resolved from this file, so the test runs from any checkout.
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const captured = []
 let failures = 0
 

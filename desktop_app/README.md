@@ -79,11 +79,27 @@ rewrites the panel you are reading.
 
 ### Setting it up
 
-The assistant needs an OpenAI API key. Open **Settings** in the panel header, paste the key and
-choose a model. The key is encrypted with the operating system's credential store
-(Electron `safeStorage`) and written to the application's user-data directory; if the system has no
-secure store, it is kept in memory for the session only and never written in the clear. Setting
-`OPENAI_API_KEY` in the environment also works for development.
+The assistant needs an OpenAI API key. The simplest way is a `.env` file in the repository root:
+
+```sh
+cp .env.example .env
+$EDITOR .env          # put the key in OPENAI_API_KEY
+```
+
+`.env` is listed in `.gitignore` and must never be committed. `OPENAI_MODEL` and
+`OPENAI_BASE_URL` can be set there too; the base URL points the assistant at any
+OpenAI-compatible endpoint. The file is read once at startup, so restart after editing it.
+
+Alternatively, open **Settings** in the panel header and paste the key there. It is then encrypted
+with the operating system's credential store (Electron `safeStorage`) and written to the
+application's user-data directory; if the system has no secure store it is kept in memory for the
+session only and never written in the clear.
+
+Precedence is: a real environment variable, then `.env`, then the stored key. An empty or
+placeholder value in `.env` is not treated as a key, so it falls through to the stored one rather
+than replacing a working credential with a string that cannot authenticate. While `.env` does
+supply a key it is the one in force and the Settings field is ignored, which the panel says.
+`npm run test:env` checks those cases against the built application.
 
 ### What it will and will not say
 

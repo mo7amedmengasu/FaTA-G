@@ -64,6 +64,7 @@ function configFrom(overrides: Partial<RunConfig>): RunConfig {
 async function execute(
   netlistHandle: string,
   overrides: Partial<RunConfig>,
+  signal?: AbortSignal,
   vectorsPath?: string
 ): Promise<ReportEntry> {
   const netlist = workspace.netlist(netlistHandle)
@@ -76,7 +77,8 @@ async function execute(
     vectors: vectorsPath,
     scratchRoot: workspaceRoot,
     keepReportsIn: directory,
-    killAfterSeconds: LIMITS.killAfterSeconds
+    killAfterSeconds: LIMITS.killAfterSeconds,
+    signal
   })
   if (!result.ok) {
     const { code, line, message } = result.error
@@ -124,19 +126,28 @@ server.registerTool(
     title: 'Load a netlist',
     description:
       'Parse a combinational BENCH netlist and return a handle plus its circuit statistics. ' +
-      'Supply exactly one of `benchmark` (a bundled circuit such as c432) or `content` (the ' +
-      'netlist text itself, for a file the user supplied). Parse errors are reported here, ' +
-      'before any pattern generation is attempted.',
+      'This parses only: it reports the size of the circuit and how many faults it has, and it ' +
+      'reports NO results. There is no coverage, no detected count, no undetectable or ' +
+      'redundant count and no aborted count in what it returns, because none of those exist ' +
+      'until a search has run. Call generate_patterns for any of them. ' +
+      'Supply exactly one of `benchmark` (a bundled circuit such as c432) or `content`. Use ' +
+      '`content` only for netlist text the user typed or pasted into the conversation. Files ' +
+      'attached to a message are NOT loaded here: the application has already loaded them and ' +
+      'given you their handles, so calling this for an attachment would analyse a retyped copy ' +
+      'instead of the file. Parse errors are reported here, before any generation is attempted.',
     inputSchema: {
       benchmark: z
         .string()
         .optional()
         .describe('Name of a bundled benchmark, e.g. "c432". Call list_benchmarks to see them.'),
-      content: z.string().optional().describe('The full text of a .bench netlist.'),
+      content: z
+        .string()
+        .optional()
+        .describe('Netlist text the user typed or pasted. Never used for an attached file.'),
       name: z.string().optional().describe('A file name to store `content` under, e.g. "adder.bench".')
     }
   },
-  async ({ benchmark, content, name }) => {
+  async ({ benchmark, content, name }, extra) => {
     try {
       if (benchmark && content) throw new Error('supply either `benchmark` or `content`, not both')
       const entry = benchmark
@@ -155,7 +166,7 @@ server.registerTool(
         backtrackLimit: 1,
         timeLimitSeconds: 5,
         satFallback: false
-      })
+      }, extra?.signal)
       return ok({
         netlist_handle: entry.handle,
         name: entry.name,
@@ -166,7 +177,10 @@ server.registerTool(
           collapsed: probe.report.faults.collapsed,
           collapsing_method: probe.report.faults.collapsing_method
         },
-        next: 'Pass netlist_handle to generate_patterns to produce a test set.'
+        next:
+          'These are circuit statistics only. Coverage, and the counts of detected, ' +
+          'undetectable (redundant) and aborted faults, come from generate_patterns; pass ' +
+          'netlist_handle to it to obtain them.'
       })
     } catch (error) {
       return failed(error)
@@ -234,7 +248,7 @@ server.registerTool(
       fill: z.enum(['random', 'zero']).optional().describe('Unassigned-input fill (default random).')
     }
   },
-  async (args) => {
+  async (args, extra) => {
     try {
       const entry = await execute(args.netlist_handle, {
         mode: 'atpg',
@@ -245,7 +259,7 @@ server.registerTool(
         timeLimitSeconds: args.time_limit_seconds ?? DEFAULT_CONFIG.timeLimitSeconds,
         collapse: args.collapse ?? DEFAULT_CONFIG.collapse,
         fill: args.fill ?? DEFAULT_CONFIG.fill
-      })
+      }, extra?.signal)
       return ok(runSummary(entry, workspace.vectorFile(entry.handle)))
     } catch (error) {
       return failed(error)
@@ -282,7 +296,7 @@ server.registerTool(
         )
     }
   },
-  async (args) => {
+  async (args, extra) => {
     try {
       let vectorsPath: string
       if (args.vectors_from_report) {
@@ -304,6 +318,7 @@ server.registerTool(
       const entry = await execute(
         args.netlist_handle,
         { mode: 'faultsim', simAlgorithm: args.sim_algorithm ?? DEFAULT_CONFIG.simAlgorithm },
+        extra?.signal,
         vectorsPath
       )
       return ok({ ...runSummary(entry, vectorsPath), graded_vector_file: vectorsPath })
@@ -339,7 +354,7 @@ server.registerTool(
       seed: z.number().int().min(0).optional()
     }
   },
-  async (args) => {
+  async (args, extra) => {
     try {
       const unique = [...new Set(args.algorithms)] as Algorithm[]
       const rows: Record<string, unknown>[] = []
@@ -351,7 +366,7 @@ server.registerTool(
             satFallback: args.sat_fallback ?? false,
             seed: args.seed ?? DEFAULT_CONFIG.seed,
             timeLimitSeconds: args.time_limit_seconds ?? DEFAULT_CONFIG.timeLimitSeconds
-          })
+          }, extra?.signal)
           rows.push(compareRow(entry))
         } catch (error) {
           rows.push({ algorithm, failed: (error as Error).message })
@@ -379,7 +394,11 @@ server.registerTool(
       'table runs to thousands of rows. Sections: summary (the run overview), undetectable / ' +
       'aborted / detected (detection-table rows by status), fault (one fault in full, needs ' +
       '`match`), levels (coverage by logic depth), drivers (coverage by driving gate type), ' +
-      'vectors (the patterns), text (the human-readable report, by line).',
+      'vectors (the patterns), text (the human-readable report, by line). ' +
+      'In every fault row, `status` is the final answer for that fault: Detected, Undetectable ' +
+      'or Aborted. `own_search_result` is only what that fault\'s own search concluded, and the ' +
+      'two differ legitimately -- a fault whose own search aborted can still be detected by a ' +
+      'pattern generated for another fault. Read `status`, never `own_search_result`.',
     inputSchema: {
       report_handle: z.string().describe('From generate_patterns or simulate_faults.'),
       section: z.enum([
@@ -393,7 +412,14 @@ server.registerTool(
         'vectors',
         'text'
       ]),
-      match: z.string().optional().describe('For section "fault": a fault id or line name.'),
+      match: z
+        .string()
+        .optional()
+        .describe(
+          'A fault id or line name. With section "fault" it returns that fault\'s full row; ' +
+          'with "undetectable", "aborted" or "detected" it asks whether that fault is in that ' +
+          'section, and says where it actually is when it is not.'
+        ),
       limit: z
         .number()
         .int()

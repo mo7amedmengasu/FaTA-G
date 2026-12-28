@@ -1,7 +1,12 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const repo = '/home/mohamed/FaTA-G/FaTA-G'
+// Resolved from this file, so the test runs from any checkout.
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [`${repo}/ai_agent/dist/server/index.js`],
@@ -9,7 +14,7 @@ const transport = new StdioClientTransport({
     ...process.env,
     FATAG_BINARY: `${repo}/build/release/fata-g`,
     FATAG_BENCHMARKS: `${repo}/benchmarks`,
-    FATAG_WORKSPACE: '/tmp/claude-1000/-home-mohamed-FaTA-G-FaTA-G/459cfa6c-31cd-494a-8bc2-c4373447b50d/scratchpad/ws'
+    FATAG_WORKSPACE: mkdtempSync(join(tmpdir(), 'fatag-smoke-'))
   }
 })
 const client = new Client({ name: 'smoke', version: '1.0.0' })

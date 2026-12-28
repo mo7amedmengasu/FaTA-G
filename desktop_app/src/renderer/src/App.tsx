@@ -120,19 +120,33 @@ export default function App(): React.JSX.Element {
     }
   }, [binary, netlist, config, vectors])
 
-  // Dropping a file anywhere in the window loads it, routed by extension.
+  // Dropping a file anywhere in the window loads it, routed by extension. The
+  // path comes from the preload bridge: Electron removed File.path in version
+  // 32, and reading it directly leaves every drop silently doing nothing.
   useEffect(() => {
     const over = (e: DragEvent): void => e.preventDefault()
     const drop = (e: DragEvent): void => {
       e.preventDefault()
-      const file = e.dataTransfer?.files?.[0] as (File & { path?: string }) | undefined
-      if (!file?.path) return
-      if (file.path.endsWith('.bench')) {
-        setNetlist(file.path)
+      const file = e.dataTransfer?.files?.[0]
+      if (!file) return
+      const path = window.fatag.getPathForFile(file)
+      if (!path) {
+        setError({
+          code: 'E00',
+          line: 0,
+          message: `could not read the location of "${file.name}". Open it with the ` +
+                   'buttons on the left instead.',
+          raw: '',
+          exitCode: 0
+        })
+        return
+      }
+      if (path.endsWith('.bench')) {
+        setNetlist(path)
         setOutcome(null)
         setError(null)
       } else {
-        setVectors(file.path)
+        setVectors(path)
       }
     }
     window.addEventListener('dragover', over)
