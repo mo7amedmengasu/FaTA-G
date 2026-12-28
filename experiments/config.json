@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Prices are US dollars per 1,000,000 tokens, supplied by the operator from",
+    "OpenAI's pricing page for these exact dated models.",
+    "gpt-4o: $2.50 in / $10.00 out.  gpt-4o-mini: $0.15 in / $0.60 out."
+  ],
+  "models": [
+    {
+      "name": "gpt-4o-mini",
+      "model": "gpt-4o-mini-2024-07-18",
+      "price_per_million": {
+        "input": 0.15,
+        "output": 0.6
+      }
+    },
+    {
+      "name": "gpt-4o",
+      "model": "gpt-4o-2024-11-20",
+      "price_per_million": {
+        "input": 2.5,
+        "output": 10.0
+      }
+    }
+  ],
+  "repeats": 3,
+  "seed": 20261228,
+  "chat_timeout_seconds": 600,
+  "max_retries": 5
+}

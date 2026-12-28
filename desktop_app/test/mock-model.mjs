@@ -45,6 +45,7 @@ export async function startMockModel(port) {
         : state.script[results.length]
       if (typeof step === 'function') step = await step(results, messages)
       if (!step) step = { text: 'done' }
+      const reported = step.usage
 
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.write(frame({ role: 'assistant', content: '' }))
@@ -59,6 +60,12 @@ export async function startMockModel(port) {
         for (const word of String(step.text).split(' ')) res.write(frame({ content: word + ' ' }))
         res.write(frame({}, 'stop'))
       }
+      // Usage arrives on a final chunk, the way the API sends it when asked.
+      if (reported)
+        res.write(`data: ${JSON.stringify({
+          id, object: 'chat.completion.chunk', created: Date.now(), model: payload.model,
+          choices: [], usage: reported
+        })}\n\n`)
       res.write('data: [DONE]\n\n')
       res.end()
     })

@@ -57,6 +57,13 @@ function supportsTemperature(model: string): boolean {
   return !/^(o\d|gpt-5)/i.test(model.trim())
 }
 
+/** The shape LangChain reports token usage in. */
+interface UsageMetadata {
+  input_tokens?: number
+  output_tokens?: number
+  total_tokens?: number
+}
+
 /** What the model is told about an attachment: facts, never the netlist text. */
 interface LoadedNetlist {
   name: string
@@ -94,6 +101,12 @@ export class FatagAgent {
   private readonly generateRuns = new Map<string, number>()
   private description: Record<string, unknown> = {}
   private readonly logPath?: string
+  /**
+   * What the last turn recorded. The same object the JSONL log receives, kept
+   * in memory so a caller that drives the agent directly -- the experiment
+   * runner -- can read a turn's tokens and tool calls without parsing a file.
+   */
+  lastTurn: Record<string, unknown> | null = null
 
   private constructor(
     private readonly settings: AgentSettings,
@@ -295,7 +308,15 @@ export class FatagAgent {
       settings: this.description,
       // Always present, so a reader can tell "no usage reported" from
       // "this field was never written".
-      tokens: null as unknown,
+      // Summed across every model call of the turn. Keeping only the last
+      // call's usage, as this did, undercounts a tool-using turn by however
+      // many calls preceded the final one.
+      tokens: { input: 0, output: 0, total: 0 } as {
+        input: number
+        output: number
+        total: number
+      },
+      modelCalls: 0,
       toolCalls: [] as unknown[],
       handles: new Set<string>()
     }
@@ -376,7 +397,8 @@ export class FatagAgent {
           seen.set(event.run_id, event.name)
           ;(record.toolCalls as unknown[]).push({
             name: bareName(event.name),
-            input: event.data?.input
+            arguments: event.data?.input,
+            runId: event.run_id
           })
           for (const match of JSON.stringify(event.data?.input ?? '').matchAll(/\brp_[0-9a-f]{8}\b/g))
             this.remember(match[0], record)
@@ -391,6 +413,10 @@ export class FatagAgent {
           const raw = String((event.data?.output as { content?: unknown })?.content ?? '')
           const failed = raw.startsWith('error:') || /"refused":\s*true/.test(raw)
           for (const match of raw.matchAll(/\brp_[0-9a-f]{8}\b/g)) this.remember(match[0], record)
+          const call = (record.toolCalls as { runId?: string }[]).find(
+            (entry) => entry.runId === event.run_id
+          )
+          if (call) Object.assign(call, { result: raw, failed })
           yield {
             type: 'tool',
             id: event.run_id,
@@ -399,8 +425,15 @@ export class FatagAgent {
             detail: failed ? raw.replace(/^error:/, '').trim().slice(0, 160) : undefined
           }
         } else if (event.event === 'on_chat_model_end') {
-          const usage = (event.data?.output as { usage_metadata?: unknown })?.usage_metadata
-          if (usage) record.tokens = usage
+          const totals = record.tokens as { input: number; output: number; total: number }
+          record.modelCalls = (record.modelCalls as number) + 1
+          const usage = (event.data?.output as { usage_metadata?: UsageMetadata })?.usage_metadata
+          if (usage) {
+            totals.input += usage.input_tokens ?? 0
+            totals.output += usage.output_tokens ?? 0
+            totals.total +=
+              usage.total_tokens ?? (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0)
+          }
         }
       }
       yield { type: 'done' }
@@ -430,6 +463,7 @@ export class FatagAgent {
 
   /** Append one turn to the log. The API key never reaches it. */
   private write(entry: Record<string, unknown>): void {
+    this.lastTurn = entry
     if (!this.logPath) return
     try {
       // A Set serialises as {}, so the handles would be lost from the log.
